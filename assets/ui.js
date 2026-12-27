@@ -2,9 +2,10 @@
 const $=id=>document.getElementById(id),app=$('app'),N=window.Native||{read(){},enabled(){return false},toggle(){},copy(){},torch(){}}
 let fav=JSON.parse(localStorage.fav||'[]'),recent=JSON.parse(localStorage.recent||'[]'),filter='All',q='',live={}
 window.current=null
+window.moreAppsOpen=false
 const symbols=['◎','◉','∠','∿','☀','◌','△','↻','↗','◍','ϟ','☼','◻','╫']
 function home(){leave();app.classList.remove('usingTool');delete app.dataset.tool;
- current=null;N.read(0)
+ current=null;window.moreAppsOpen=false;N.read(0)
  app.innerHTML='<header><div class="brand"><span>'+svg('<rect x="2" y="7" width="20" height="14" rx="3"/><path d="M8 7V4h8v3M2 13h20M12 11v5"/>')+'</span>Tebza Toolbox<button aria-label="Appearance" id="theme">'+themeIcon+'</button></div><div id="themes"></div><div class="search">'+svg(icons.magnifier)+'<input type="search" id="query" placeholder="Find a tool or unit"></div></header><nav></nav><div id="results"></div>'
  $('theme').onclick=appearance
  $('query').value=q;$('query').oninput=e=>{q=e.target.value;filter='All';render()}
@@ -15,13 +16,14 @@ function render(){
  nav.innerHTML=keys.slice(0,3).map(k=>'<button class="'+(k===filter?'on':'')+'">'+k+'</button>').join('')
  Array.from(nav.children).forEach((b,i)=>b.onclick=()=>{filter=keys[i];render()})
  const menu=document.createElement('button')
- menu.innerHTML=svg('<path d="M3 6h18M6 12h12M9 18h6"/>');menu.setAttribute('aria-label','Categories')
+ menu.innerHTML=svg('<path d="M3 6h18M6 12h12M9 18h6"/>');menu.setAttribute('aria-label','Categories and more')
  if(cats.includes(filter))menu.className='on'
  nav.append(menu)
  document.getElementById('categories')?.remove()
  menu.onclick=()=>{if($('categories'))return $('categories').remove()
  const div=document.createElement('div');div.id='categories'
  for(let k of cats){let b=document.createElement('button');b.textContent=k;if(filter===k)b.className='on';b.onclick=()=>{filter=k;render()};div.append(b)}
+ const more=document.createElement('button');more.id='moreApps';more.className='more-apps-menu';more.textContent='More apps by Tebza';more.onclick=showMoreApps;div.append(more)
  nav.after(div)}
  let list=filter==='Recent'?recent.map(id=>tools.find(t=>t.id===id)).filter(Boolean):tools.filter(t=>filter==='All'||t.category===filter||filter==='★ Saved'&&fav.includes(t.id))
  const synonyms={compass:'direction north',magnetic_field:'metal detector magnetometer',light_meter:'lux',spirit_level:'bubble',flashlight:'torch',air_pressure:'barometer',ruler:'measure mm',steel_sheet_mass:'weight',speed:'mph kph',statistics:'mean median average',relative_altitude:'altimeter'}
@@ -31,7 +33,20 @@ function render(){
  return items.length?'<h3>'+k+'<em>'+items.length+'</em></h3><div class="grid">'+items.map(tile).join('')+'</div>':''}).join('')||'<p>No tools here yet. Try All or a shorter search.</p>'
  document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>openTool(b.dataset.id))
 }
-function openTool(id){leave();
+const recommendedApps=[
+ {id:'edgeswitch',name:'EdgeSwitch',detail:'Search apps, settings and shortcuts, and switch between apps from a sidebar.',ink:'#167c73',icon:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 7v10M11 7h6M11 12h6M11 17h6"/>'},
+ {id:'tebza_ir',name:'Tebza IR',detail:'Control compatible TVs, home theatre systems and other devices.',ink:'#2164ce',icon:'<rect x="7" y="3" width="10" height="18" rx="3"/><circle cx="12" cy="8" r="1.5"/><path d="M10 12h4M12 15h.01M12 18h.01"/>'},
+ {id:'smart_s_launcher',name:'Smart S Launcher',detail:'A fast, search-focused Android home screen for apps and contacts.',ink:'#8c4bc3',icon:'<path d="m3 10 9-7 9 7v10H3z"/><circle cx="11" cy="13" r="3"/><path d="m13 15 3 3"/>'}
+]
+function showMoreApps(){
+ window.lastY=scrollY;leave();current=null;window.moreAppsOpen=true;N.read(0)
+ app.classList.remove('usingTool');delete app.dataset.tool
+ app.innerHTML='<div class="row"><button id="back">‹ Toolbox</button></div><h1>More apps by Tebza</h1><p>Discover more free-to-download Android apps from the same developer.</p><div class="more-apps-list">'+recommendedApps.map(a=>'<button class="more-app-card" data-recommendation="'+a.id+'"><span class="more-app-symbol" style="--ink:'+a.ink+'">'+svg(a.icon)+'</span><span class="more-app-copy"><span class="more-app-name">'+a.name+'</span><span class="more-app-detail">'+a.detail+'</span><span class="more-app-link">View latest release ↗</span></span></button>').join('')+'</div><p>Choose an app to open its official GitHub release page in your browser.</p>'
+ $('back').onclick=home
+ app.querySelectorAll('[data-recommendation]').forEach(b=>b.onclick=()=>N.openRecommendation?.(b.dataset.recommendation))
+ scrollTo(0,0)
+}
+function openTool(id){leave();window.moreAppsOpen=false;
  let t=tools.find(t=>t.id===id);if(!t)return home()
  if(!current)window.lastY=scrollY;current=t;live={points:[]};recent=[id,...recent.filter(x=>x!==id)].slice(0,12);localStorage.recent=JSON.stringify(recent)
  app.innerHTML='<div class="row"><button id="back">‹ Toolbox</button><button id="save"></button></div><h1>'+t.name+'</h1><div id="body"></div><section><small id="caption">RESULT</small><strong id="answer">Enter values</strong><div id="detail"></div></section><div class="row"><button id="copy">Copy</button><button id="link">Copy link</button></div><footer><button id="expose"></button><p>EdgeSwitch can find this tool by name. The launcher icon is optional and only adds an app drawer entry.</p></footer>'

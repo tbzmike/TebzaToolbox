@@ -43,7 +43,7 @@ public class Main extends Activity implements SensorEventListener {
   else if(i.getData()!=null && "tebzatools".equals(i.getScheme()) && "open".equals(i.getData().getHost()))id=i.getData().getLastPathSegment();
   js("openTool("+JSONObject.quote(id)+")");
  }
- public void onBackPressed(){w.evaluateJavascript("!!window.current",r->{if("true".equals(r))js("window.colourBack?colourBack():home()");else finish();});}
+ public void onBackPressed(){w.evaluateJavascript("!!window.current||!!window.moreAppsOpen",r->{if("true".equals(r))js("window.moreAppsOpen?home():window.colourBack?colourBack():home()");else finish();});}
  
  android.location.LocationManager gps;
  android.location.LocationListener listener=new android.location.LocationListener(){
@@ -112,6 +112,18 @@ public class Main extends Activity implements SensorEventListener {
   try{if(!gps.isProviderEnabled("gps")){note("Enable GPS first");return;}gps.requestLocationUpdates("gps",1000,0,listener);note("Waiting for GPS outdoors…");}catch(Exception e){note("GPS unavailable");}
  }
  class Bridge {
+  @JavascriptInterface public void openRecommendation(String id){
+   final String url;
+   if("edgeswitch".equals(id))url="https://github.com/tbzmike/edgeswitch/releases/latest";
+   else if("tebza_ir".equals(id))url="https://github.com/tbzmike/PulseIR/releases/latest";
+   else if("smart_s_launcher".equals(id))url="https://github.com/tbzmike/smart-s-launcher/releases/latest";
+   else return;
+   runOnUiThread(()->{
+    if(!active||isFinishing())return;
+    try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));}
+    catch(ActivityNotFoundException|SecurityException ex){Toast.makeText(Main.this,"No browser available",Toast.LENGTH_SHORT).show();}
+   });
+  }
   @JavascriptInterface public String old(){return getSharedPreferences("state",0).getString("old","null");}
   @JavascriptInterface public boolean dark(){return darkMode();}
   @JavascriptInterface public void bars(boolean dark,boolean black){runOnUiThread(()->{
