@@ -1,0 +1,15 @@
+out/
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+*.idsig
+*.apk
+*.zip
+pass
+*password*
+.env*
+__pycache__/
+local.properties
+.gradle/

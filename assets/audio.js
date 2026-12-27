@@ -1,0 +1,69 @@
+
+function audioContext(){let a=new AudioContext();cleanup.push(()=>a.close());a.resume();return a}
+function beep(freq,length,a=audioContext()){
+ let gain=a.createGain(),o=a.createOscillator();o.frequency.value=freq;o.connect(gain);gain.connect(a.destination);gain.gain.value=.08;o.start();o.stop(a.currentTime+length)
+}
+function soundTool(id){
+ html('<audio controls></audio>')
+ let audio=document.querySelector('audio'),obj
+ function play(blob){if(obj)URL.revokeObjectURL(obj);audio.src=obj=URL.createObjectURL(blob)}
+ cleanup.push(()=>{audio.pause();if(obj)URL.revokeObjectURL(obj)})
+ if(id==='music_player'||id==='audio_editor'){
+ $('body').insertAdjacentHTML('afterbegin','<input id="song" type="file" accept="audio/*">')
+ $('song').onchange=()=>play($('song').files[0])
+ if(id==='audio_editor'){
+ $('body').insertAdjacentHTML('beforeend','<label>Start seconds<input type="number" id="a" value="0"></label><label>End seconds<input type="number" id="b" value="10"></label>')
+ button('Export mono WAV',async()=>{
+ let ac=audioContext(),file=$('song').files[0];if(!file||file.size>16000000)throw Error('Select an audio file below 16 MB')
+ let buf=await ac.decodeAudioData(await file.arrayBuffer()),rate=buf.sampleRate,start=Math.max(0,Math.floor($('a').value*rate)),end=Math.min(buf.length,Math.floor($('b').value*rate)),n=end-start
+ if(!(n>0&&n<11000000))throw Error('Check trim times or shorten the clip')
+ let raw=new ArrayBuffer(44+2*n),d=new DataView(raw)
+ function str(i,s){for(let j=0;j<s.length;j++)d.setUint8(i+j,s.charCodeAt(j))}
+ str(0,'RIFF');str(8,'WAVEfmt ');str(36,'data')
+ for(let [i,v] of [[4,36+n*2],[16,16],[24,rate],[28,rate*2],[40,n*2]])d.setUint32(i,v,true)
+ for(let [i,v] of [[20,1],[22,1],[32,2],[34,16]])d.setUint16(i,v,true)
+ let left=buf.getChannelData(0),right=buf.getChannelData(buf.numberOfChannels-1)
+ for(let i=0;i<n;i++)d.setInt16(44+i*2,32767*Math.max(-1,Math.min(1,(left[start+i]+right[start+i])/2)),true)
+ writeFile('trim.wav','audio/wav',new Blob([raw]))
+ })
+ }return}
+ if(id!=='voice_recorder')audio.hidden=true
+ if(id==='tone_generator'||id==='metronome'){
+ let met=id==='metronome'
+ $('body').insertAdjacentHTML('beforeend','<label>'+(met?'BPM':'Frequency Hz')+'<input id="hz" type="number" value="'+(met?100:440)+'"></label>')
+ button('Play',()=>{let v=+$('hz').value;if(v<20||v>(met?300:18000))throw Error('Check range');leave();let ac=audioContext();if(met){beep(800,.04,ac);later(()=>beep(800,.04,ac),60000/v)}else beep(v,30,ac);notice(met?v+' BPM':v+' Hz · up to 30 s')})
+ button('Stop',()=>{leave();notice('Stopped')});return}
+ let rec,blob,stream
+ if(id==='microphone')$('body').insertAdjacentHTML('beforeend','<p>Use headphones to avoid feedback. Starts at low volume.</p>')
+ if(id==='sound_meter')$('body').insertAdjacentHTML('beforeend','<p>Digital input level in dBFS. This is not calibrated environmental dB SPL.</p><meter id="meter" min="-90" max="0" style="width:100%"></meter>')
+ button('Start',async()=>{
+ if(stream&&stream.active)return
+ stream=await media({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+ if(id==='voice_recorder'){
+ rec=new MediaRecorder(stream);let chunks=[]
+ rec.ondataavailable=e=>chunks.push(e.data)
+ rec.onstop=()=>{blob=new Blob(chunks,{type:rec.mimeType});play(blob)}
+ rec.start(1000);let begun=Date.now();later(()=>{let n=Date.now()-begun;dial($('viz'),n%60000/60000,clockLabel(n).slice(0,8),'Recording',1)},180);notice('Recording');return}
+ let ac=audioContext(),src=ac.createMediaStreamSource(stream)
+ if(id==='microphone'){let g=ac.createGain();g.gain.value=.12;src.connect(g);g.connect(ac.destination);notice('Monitoring');return}
+ let analyser=ac.createAnalyser();analyser.fftSize=4096;src.connect(analyser)
+ let values=new Float32Array(4096)
+ later(()=>{
+ analyser.getFloatTimeDomainData(values);let rms=Math.sqrt(values.reduce((s,v)=>s+v*v,0)/values.length)
+ if(id==='sound_meter'){let db=20*Math.log10(Math.max(.00001,rms));$('meter').value=db;dial($('viz'),Math.max(0,(90+db)/90),db< -60?'Quiet':db< -30?'Moderate':db< -6?'Loud':'Near limit','Microphone level',db> -6?1:0);notice(db.toFixed(1)+' dBFS');return}
+ if(rms<.008){dial($('viz'),0,'—','Play a note');return notice('Awaiting a steady note')}
+ let best=0,lag=0,prev=0
+ for(let i=Math.floor(ac.sampleRate/1200);i<Math.min(1800,ac.sampleRate/40);i++){
+ let sum=0,power=0;for(let j=0;j<2048;j+=2){let a=values[j],b=values[j+i];sum+=2*a*b;power+=a*a+b*b}
+ let score=sum/power;if(score>best){best=score;lag=i}if(prev>.9&&score<prev)break;prev=score
+ }
+ if(best<.65)return notice('Unclear pitch')
+ let f=ac.sampleRate/lag,n=69+12*Math.log2(f/440),m=Math.round(n)
+ let cents=Math.round((n-m)*100);dial($('viz'),(cents+50)/100,'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[m%12]+(Math.floor(m/12)-1),Math.abs(cents)<5?'In tune':cents<0?'Tune up ↑':'Tune down ↓')
+ notice('C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[m%12]+(Math.floor(m/12)-1),f.toFixed(1)+' Hz · '+Math.round((n-m)*100)+' cents')
+ },150)
+ })
+ button('Stop',()=>{if(rec&&rec.state==='recording')rec.stop();leave();audio.pause();if($('viz'))dial($('viz'),0,'',rec?'Recording stopped':'Stopped');notice(rec?'Tap play to listen':'Stopped')})
+ if(id==='voice_recorder')button('Save',()=>{if(!blob){notice("Record a clip first");return}if(blob)writeFile(blob.type.includes('mp4')?'recording.m4a':'recording.webm',blob.type.split(';')[0],blob)})
+}
+

@@ -1,0 +1,20 @@
+const {tools,convert}=require('./assets/tools'),assert=require('assert')
+function check(a,b){assert(Math.abs(a-b)<1e-7*Math.max(1,Math.abs(b)),a+' != '+b)}
+for(let t of tools)if(typeof t.definition==='string'){
+ let k=t.definition.split(' ').map(p=>+p.split(':')[1])
+ for(let i in k)for(let j in k)check(convert(t.name,convert(t.name,17,+i,+j,k),+j,+i,k),17)
+}
+check(convert('Temperature',32,1,0),0)
+check(convert('Fuel economy',8,0,1,[1,100]),12.5)
+const f=(id,...args)=>tools.find(t=>t.id===id).definition[1](...args)
+check(f('steel_sheet_mass',6,1,2),94.2)
+check(f('cut_list',6000,3000,2),1)
+check(f('concrete_volume',5,4,100,5),2.1)
+check(f('triangle',3,4,5).Area,6)
+check(f('loan_payment',12000,0,12),1000)
+check(f('overtime_pay',100,8,1.5),1200)
+check(f('remove_vat',115,15).Net,100)
+check(f('trip_time',120,80),90)
+check(f('battery_energy',5000,3.7),18.5)
+check(f('parallel_resistance',10,10),5)
+console.log('Reference values and all unit round trips passed')
