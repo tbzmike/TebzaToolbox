@@ -1,0 +1,187 @@
+Compass	tebzatools://open/compass
+Spirit level	tebzatools://open/spirit_level
+Inclinometer	tebzatools://open/inclinometer
+Magnetic field	tebzatools://open/magnetic_field
+Light meter	tebzatools://open/light_meter
+Air pressure	tebzatools://open/air_pressure
+Relative altitude	tebzatools://open/relative_altitude
+Rotation speed	tebzatools://open/rotation_speed
+Linear acceleration	tebzatools://open/linear_acceleration
+Proximity sensor	tebzatools://open/proximity_sensor
+Battery monitor	tebzatools://open/battery_monitor
+Flashlight	tebzatools://open/flashlight
+Screen light	tebzatools://open/screen_light
+Ruler	tebzatools://open/ruler
+Length	tebzatools://open/length
+Mass	tebzatools://open/mass
+Temperature	tebzatools://open/temperature
+Speed	tebzatools://open/speed
+Area	tebzatools://open/area
+Volume	tebzatools://open/volume
+Time	tebzatools://open/time
+Pressure	tebzatools://open/pressure
+Energy	tebzatools://open/energy
+Power	tebzatools://open/power
+Force	tebzatools://open/force
+Torque	tebzatools://open/torque
+Angle	tebzatools://open/angle
+Frequency	tebzatools://open/frequency
+Digital storage	tebzatools://open/digital_storage
+Data rate	tebzatools://open/data_rate
+Electric current	tebzatools://open/electric_current
+Voltage	tebzatools://open/voltage
+Resistance	tebzatools://open/resistance
+Capacitance	tebzatools://open/capacitance
+Density	tebzatools://open/density
+Acceleration	tebzatools://open/acceleration
+Illuminance	tebzatools://open/illuminance
+Fuel economy	tebzatools://open/fuel_economy
+Cooking measures	tebzatools://open/cooking_measures
+Flow rate	tebzatools://open/flow_rate
+Percentage	tebzatools://open/percentage
+Percentage change	tebzatools://open/percentage_change
+Find percentage	tebzatools://open/find_percentage
+Discount	tebzatools://open/discount
+VAT	tebzatools://open/vat
+Remove VAT	tebzatools://open/remove_vat
+Split bill	tebzatools://open/split_bill
+Unit price	tebzatools://open/unit_price
+Compare prices	tebzatools://open/compare_prices
+Overtime pay	tebzatools://open/overtime_pay
+Shift allowance	tebzatools://open/shift_allowance
+Monthly budget	tebzatools://open/monthly_budget
+Savings goal	tebzatools://open/savings_goal
+Compound growth	tebzatools://open/compound_growth
+Simple interest	tebzatools://open/simple_interest
+Loan payment	tebzatools://open/loan_payment
+Profit margin	tebzatools://open/profit_margin
+Markup	tebzatools://open/markup
+Break even	tebzatools://open/break_even
+Exchange rate	tebzatools://open/exchange_rate
+Fuel cost	tebzatools://open/fuel_cost
+Trip time	tebzatools://open/trip_time
+Average speed	tebzatools://open/average_speed
+Running pace	tebzatools://open/running_pace
+Download time	tebzatools://open/download_time
+Electricity cost	tebzatools://open/electricity_cost
+Battery runtime	tebzatools://open/battery_runtime
+Battery energy	tebzatools://open/battery_energy
+DC power	tebzatools://open/dc_power
+Ohms law	tebzatools://open/ohms_law
+Parallel resistance	tebzatools://open/parallel_resistance
+Rectangle	tebzatools://open/rectangle
+Circle	tebzatools://open/circle
+Triangle	tebzatools://open/triangle
+Right triangle	tebzatools://open/right_triangle
+Trapezoid	tebzatools://open/trapezoid
+Ellipse	tebzatools://open/ellipse
+Regular polygon	tebzatools://open/regular_polygon
+Circular sector	tebzatools://open/circular_sector
+Box volume	tebzatools://open/box_volume
+Cylinder	tebzatools://open/cylinder
+Sphere	tebzatools://open/sphere
+Cone	tebzatools://open/cone
+Slope	tebzatools://open/slope
+Tank capacity	tebzatools://open/tank_capacity
+Concrete volume	tebzatools://open/concrete_volume
+Tiles	tebzatools://open/tiles
+Paint quantity	tebzatools://open/paint_quantity
+Steel sheet mass	tebzatools://open/steel_sheet_mass
+Round bar mass	tebzatools://open/round_bar_mass
+Cut list	tebzatools://open/cut_list
+Scale drawing	tebzatools://open/scale_drawing
+Gear ratio	tebzatools://open/gear_ratio
+Screen density	tebzatools://open/screen_density
+Aspect resize	tebzatools://open/aspect_resize
+Production rate	tebzatools://open/production_rate
+Takt time	tebzatools://open/takt_time
+Reject rate	tebzatools://open/reject_rate
+Word count	tebzatools://open/word_count
+Case changer	tebzatools://open/case_changer
+Remove duplicates	tebzatools://open/remove_duplicates
+Sort lines	tebzatools://open/sort_lines
+Clean spacing	tebzatools://open/clean_spacing
+Number lines	tebzatools://open/number_lines
+Reverse text	tebzatools://open/reverse_text
+URL encode	tebzatools://open/url_encode
+URL decode	tebzatools://open/url_decode
+Base64 encode	tebzatools://open/base64_encode
+Base64 decode	tebzatools://open/base64_decode
+JSON formatter	tebzatools://open/json_formatter
+Extract emails	tebzatools://open/extract_emails
+Extract links	tebzatools://open/extract_links
+Number bases	tebzatools://open/number_bases
+Statistics	tebzatools://open/statistics
+Roman numerals	tebzatools://open/roman_numerals
+Pick a line	tebzatools://open/pick_a_line
+Shuffle list	tebzatools://open/shuffle_list
+Heart rate	tebzatools://open/heart_rate
+Room temperature	tebzatools://open/room_temperature
+Humidity	tebzatools://open/humidity
+Step counter	tebzatools://open/step_counter
+G force	tebzatools://open/g_force
+Vibration meter	tebzatools://open/vibration_meter
+Pendulum	tebzatools://open/pendulum
+Metal detector	tebzatools://open/metal_detector
+Protractor	tebzatools://open/protractor
+GPS speedometer	tebzatools://open/gps_speedometer
+My location	tebzatools://open/my_location
+Path tracker	tebzatools://open/path_tracker
+GPS camera	tebzatools://open/gps_camera
+Height estimate	tebzatools://open/height_estimate
+Distance estimate	tebzatools://open/distance_estimate
+Magnifier	tebzatools://open/magnifier
+Mirror	tebzatools://open/mirror
+Night camera	tebzatools://open/night_camera
+Colour detector	tebzatools://open/colour_detector
+QR scanner	tebzatools://open/qr_scanner
+Text scanner	tebzatools://open/text_scanner
+ASCII camera	tebzatools://open/ascii_camera
+Camera scanner	tebzatools://open/camera_scanner
+Motion capture	tebzatools://open/motion_capture
+Stop motion	tebzatools://open/stop_motion
+Photo editor	tebzatools://open/photo_editor
+QR generator	tebzatools://open/qr_generator
+Sound meter	tebzatools://open/sound_meter
+Instrument tuner	tebzatools://open/instrument_tuner
+Voice recorder	tebzatools://open/voice_recorder
+Microphone	tebzatools://open/microphone
+Tone generator	tebzatools://open/tone_generator
+Metronome	tebzatools://open/metronome
+Music player	tebzatools://open/music_player
+Audio editor	tebzatools://open/audio_editor
+Text to speech	tebzatools://open/text_to_speech
+Speech to text	tebzatools://open/speech_to_text
+Calculator	tebzatools://open/calculator
+Stopwatch	tebzatools://open/stopwatch
+Countdown timer	tebzatools://open/countdown_timer
+Notes	tebzatools://open/notes
+Checklist	tebzatools://open/checklist
+Counter	tebzatools://open/counter
+Day counter	tebzatools://open/day_counter
+Random number	tebzatools://open/random_number
+Morse code	tebzatools://open/morse_code
+Paint	tebzatools://open/paint
+Scribble pad	tebzatools://open/scribble_pad
+Reminder	tebzatools://open/reminder
+BMI	tebzatools://open/bmi
+RPM meter	tebzatools://open/rpm_meter
+Sensor inventory	tebzatools://open/sensor_inventory
+Device info	tebzatools://open/device_info
+Screen recorder	tebzatools://open/screen_recorder
+WiFi signal	tebzatools://open/wifi_signal
+Mobile signal	tebzatools://open/mobile_signal
+Network speed	tebzatools://open/network_speed
+IR remote	tebzatools://open/ir_remote
+Bluetooth controller	tebzatools://open/bluetooth_controller
+File locker	tebzatools://open/file_locker
+PDF editor	tebzatools://open/pdf_editor
+Document editor	tebzatools://open/document_editor
+Spreadsheet	tebzatools://open/spreadsheet
+Slides	tebzatools://open/slides
+File transfer	tebzatools://open/file_transfer
+Walkie talkie	tebzatools://open/walkie_talkie
+WiFi call	tebzatools://open/wifi_call
+IP camera	tebzatools://open/ip_camera
+Music group	tebzatools://open/music_group
+Device control	tebzatools://open/device_control

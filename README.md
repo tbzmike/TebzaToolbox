@@ -1,2 +1,52 @@
-# TebzaToolbox
-TebzaToolbox — a collection of useful everyday tools for Android.
+# Tebza Toolbox
+
+An Android toolbox with 187 searchable entries for everyday tasks, measurements, camera work and calculations. Save favourites, use light or dark mode, and open individual tools directly from EdgeSwitch.
+
+**[Download the signed APK](https://github.com/tbzmike/TebzaToolbox/releases/latest)** · [All tools and launch links](tools.tsv) · [Release history](https://github.com/tbzmike/TebzaToolbox/releases)
+
+## Get started
+
+1. Download the APK from the latest release and open it on Android.
+2. Search for a utility such as Colour detector, Spirit level or Steel sheet mass.
+3. In EdgeSwitch, choose **Refresh app shortcuts** if the tools are missing. No extra app drawer icons are required.
+
+## Compatibility
+
+Android package `za.co.tebza.toolbox`. Install over 0.2.1 or an earlier signed version without uninstalling. Use a current Android System WebView. The half-circle button switches between following Android, light or dark. Pure black is optional. Tap the three horizontal lines to select a category. The list includes formulas and conversions.
+
+The Android app uses local assets. No hosted service, ads or analytics. Network permission is present for paired tools. File exchange and live sharing use WebRTC between two peers without a relay. Pick the same tool on each phone, connect to the same WiFi and exchange the two generated codes privately. Only pair with someone you trust. A host camera offer starts capture. Device control shares the camera and accepts camera torch commands. Disconnect to end. Network privacy settings, local network isolation, Android restrictions or unsupported WebView features may prevent pairing.
+
+Favourites, recent IDs, ruler calibration, theme, notes, lists and office drafts are stored on device. Use Copy or export controls to send data to clipboard or user-chosen files. Speech and calendar actions use installed Android providers. Screen recording uses a foreground service after explicit Android consent and saves video without audio in Movies on Android 10+. Stop it from the system indicator or the app. It can continue after you leave the app.
+
+## Scope and limits
+
+- Sensor inventory lists the phone's reported hardware. A dedicated heart sensor, humidity sensor, barometer, room thermometer and IR emitter are uncommon. No battery temperature substitution. The camera night tool boosts image brightness. Sound readings use dBFS. Steps start with the first sensor reading. Angles and tap-based RPM need user input. GPS can require an outdoor fix.
+- Network speed is live traffic. Bluetooth is paired Classic SPP. IR offers basic Samsung TV commands and manual codes. Device control requires torch support. Paired tools support two users. Transfers are capped at 20 MB. Group playback is approximate.
+- Camera scanning saves a single page. Text recognition is English only. Stop motion previews up to 100 frames. Photo controls cover zoom, rotation, exposure simulation and monochrome. Audio trimming exports mono WAV. Countdown is foreground only.
+- Documents, slides and sheets are basic text drafts with OpenDocument export, not full Microsoft Office editors. PDF tools extract pages and merge files. The file locker creates a separate encrypted copy. Keep originals until you verify recovery.
+- Browser testing used simulated hardware and two local peers with loopback enabled. It does not validate physical phones, actual WiFi, OEM permissions, device sensors, or every function. Run verify.py with CHROME pointing to Chromium for the local tests. The source includes prebuilt local assets, icons and notices. Build scripts do not need npm dependencies.
+## Launching tools
+
+All 187 tools declare names, individual drawable icons and explicit VIEW intents in the main launcher shortcut XML. EdgeSwitch 1.0.91 reads that file directly. Use Refresh app shortcuts in EdgeSwitch after installing. The phone launcher may display only a subset in its long-press menu. Add launcher icon is optional. No launcher aliases need to be enabled for search. Run python3 verify_shortcuts.py after building to validate compiled resources. tools.tsv lists all direct links. Example command
+
+    adb shell am start -a android.intent.action.VIEW -d tebzatools://open/steel_sheet_mass -p za.co.tebza.toolbox
+
+A deep link only opens the screen. Torch activation requires a tap and camera permission. Floating mode relies on the host launcher or Android multi-window support.
+
+## Build and test
+
+Use Linux, Python 3, Node 20+, JDK 21, zip, Android platform 35, Build Tools 35 and Eclipse ECJ 3.40.0. Export BUILD_TOOLS as the build tools directory, ANDROID_JAR as the platform jar, ECJ as the compiler jar, KEYSTORE as the private PKCS12 file and STOREPASS as its password. Run bash build.sh. The signed APK is in out. Keep keys and passwords private.
+
+Run node test.js for numerical checks. Install Python Playwright, set CHROME to your Chromium executable and run python3 test.py for a browser smoke test. These checks do not measure hardware accuracy or prove device compatibility.
+
+## Device checks
+
+Test EdgeSwitch searches for Compass, GPS speedometer, QR scanner and Device control, one launcher alias, direct link, back button and floating resize on your phone. Confirm flashlight switches off on Home. Verify ruler calibration against 50 mm, on a flat screen at the current display scaling. Check compass outdoors away from magnets. Magnetic field measures local field strength and cannot reliably detect arbitrary metals. Relative altitude is barometric and drifts with weather. Battery data is a snapshot on entry or resume. Formula estimates assume the indicated units and exclude extra fees or losses unless stated. No calibration or accuracy certification is claimed.
+
+## 0.2.2 interaction changes
+
+Colour detector opens a live camera preview when permission is available. The movable ring samples a patch approximately nine display pixels across. Freeze holds the frame and releases the camera. Tap the colour name for the large sample, saved colours and optional codes. Photo samples a local image. Material shows presets, Gradient blends endpoints and Custom adjusts red, green and blue. Light and camera white balance affect the suggested name and shade. Flashlight availability depends on the active camera and WebView. Saved samples and the last six calculator results stay on the device.
+
+Other changes include illustrated instruments, activity indicators, direction names, camera guides, an offline GPS route trace, tap-to-select conversion results, remembered units, worked input examples, selected geometry diagrams, quick timer durations, voice recording feedback, signal bars and remote control buttons. The changes do not establish feature parity with every other toolbox.
+
+Run CHROME=/path/to/chromium python3 experience_test.py to test the colour workflows and selected additional views using a simulated camera. Also run test.py, verify.py, verify_shortcuts.py and node test.js. Hardware compatibility and actual EdgeSwitch indexing require testing on Android.
