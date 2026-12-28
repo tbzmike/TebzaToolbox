@@ -103,7 +103,7 @@ for(let r of records){let img={width:r.w,height:r.h,data:new Uint8ClampedArray(f
  let start=performance.now(),a=D.detect(img),ms=performance.now()-start,b=baseline?.detect(img);report.push({name:r.name,size:r.size,error:r.expected?err(r.expected,a):null,found:!!a,method:a?.method,confidence:a?.confidence,corners:a?.corners,ms,baselineError:r.expected?err(r.expected,b):null,baselineFound:!!b})}
 console.log(JSON.stringify(report))
 """
- result=json.loads(subprocess.check_output(['node','-e',test,str(ROOT/'assets/document_geometry.js'),baseline or ''],input=json.dumps(records).encode()))
+ result=json.loads(subprocess.check_output(['node','-e',test,str(ROOT/'assets/document-geometry.js'),baseline or ''],input=json.dumps(records).encode()))
  for r in result:
   if r.get('quality'):print('QUALITY',r);continue
   print(f"{r['name']:23} {r['size']} {'found' if r['found'] else 'none ':5} err={r['error'] if r['error'] is not None else '—'} method={r.get('method','—')} confidence={r.get('confidence','—')} {r['ms']:.1f}ms baseline={r['baselineError'] if r['baselineFound'] else 'none'}")

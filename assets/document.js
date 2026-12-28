@@ -1,6 +1,6 @@
-// Geometry and enhancement are isolated in document_geometry.js; this file owns
+// Geometry and enhancement are isolated in document-geometry.js; this file owns
 // the viewport and the explicit, offline capture/review lifecycle.
-if(typeof module!=='undefined')module.exports=require('./document_geometry.js')
+if(typeof module!=='undefined')module.exports=require('./document-geometry.js')
 function documentTool(){
  html('<div class="docPreview" id="docPreview"><div class="docSurface" id="docLiveView"><video id="docVideo" muted autoplay playsinline></video><canvas id="docOverlay" aria-hidden="true"></canvas></div></div><div id="docResult" hidden><div class="docPreview" id="docEdit"><div class="docSurface" id="docEditView"><canvas id="docImage"></canvas><canvas id="docCorners" hidden></canvas></div></div><label id="docFilterLabel">Filter<select id="docFilter"><option value="color">Enhanced colour</option><option value="original">Original colour (straightened)</option><option value="gray">Enhanced grayscale</option><option value="bw">Black and white</option></select></label></div><p id="docHint" role="status" aria-live="polite">Position the whole document in the camera.</p><div class="row" id="docActions"></div>')
  const v=$('docVideo'),preview=$('docPreview'),liveView=$('docLiveView'),overlay=$('docOverlay'),result=$('docResult'),editPreview=$('docEdit'),editView=$('docEditView'),image=$('docImage'),edit=$('docCorners'),filter=$('docFilter'),hint=$('docHint'),actions=$('docActions'),toolBody=$('body')
@@ -8,7 +8,7 @@ function documentTool(){
  const small=document.createElement('canvas'),smallCtx=small.getContext('2d',{willReadFrequently:true})
  function add(id,title,fn){let b=button(title,fn);b.id=id;actions.append(b);return b}
  const start=add('cameraStart','Start camera',()=>{wanted=true;return begin()})
- const capture=add('docCapture','● Capture document',take)
+ const capture=add('docCapture','● Capture document',async()=>{try{await take()}catch(e){working=false;if(current?.id==='camera_scanner'&&toolForeground){hint.textContent='Capture could not finish. Tap Capture document to retry.';notice('Capture failed',e.message);sync();if(v.srcObject&&!raw&&!timer)timer=setTimeout(tick,250)}throw e}})
  capture.setAttribute('aria-label','Capture document')
  const stop=add('docStop','Stop',()=>{wanted=false;halt();hint.textContent='Camera stopped. Start again when ready.'})
  const retry=add('docRetake','Retake',()=>{working=false;raw=rectified=corners=detected=null;turned=0;editing=false;image.width=image.height=edit.width=edit.height=1;wanted=true;sync();return begin()})
@@ -54,6 +54,7 @@ function documentTool(){
   if(handles)q.forEach(p=>{ctx.beginPath();ctx.fillStyle='#21f1bd';ctx.strokeStyle='#113a38';ctx.arc(p.x*w,p.y*h,Math.max(10,12*scale),0,Math.PI*2);ctx.fill();ctx.stroke()})
  }
  function tick(){
+  timer=null;
   if(!v.srcObject||!v.videoWidth||!toolForeground||raw)return
   const w=v.videoWidth,h=v.videoHeight,scale=Math.min(1,1000/Math.max(w,h)),ow=Math.round(w*scale),oh=Math.round(h*scale)
   if(overlay.width!==ow||overlay.height!==oh){overlay.width=ow;overlay.height=oh;size()}
