@@ -50,6 +50,6 @@ function html(s){$('body').innerHTML=s}
 function loadLib(file){return new Promise((ok,no)=>{let s=document.createElement('script');s.onload=ok;s.onerror=no;s.src='vendor/'+file+'.js';document.head.append(s)})}
 function writeFile(name,type,blob){
  if(blob.size>24000000)throw Error('Limit 24 MB per export')
- let reader=new FileReader();reader.onload=()=>N.exportFile(name,type,reader.result.split(',')[1]);reader.readAsDataURL(blob)
+ let token=session,reader=new FileReader();reader.onload=()=>{if(token===session&&toolForeground)N.exportFile(name,type,reader.result.split(',')[1])};reader.readAsDataURL(blob)
 }
 

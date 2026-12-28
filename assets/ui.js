@@ -92,18 +92,20 @@ function formula([labels,fn,u='']){
  $('body').innerHTML=fields.map(l=>{let [s,v]=l.split('=');return '<label>'+s.replace(' #','')+'<input type="number" step="any" value="'+(v||'')+'"></label>'}).join('')
  $('body').oninput=()=>{
  let a=Array.from($('body').querySelectorAll('input'),i=>i.valueAsNumber)
- if(a.some(isNaN))return notice('Enter all values')
- if(a.some((x,i)=>x<0||fields[i].includes('#')&&(!Number.isInteger(x)||x<1)))return notice('Check values','Use non-negative values and whole counts.')
- let r=fn(...a)
- if(typeof r==='number')return notice(fmt(r),Number.isFinite(r)?u:'Check the range and any zero divisors.')
+ if(a.some(x=>!Number.isFinite(x)))return notice('Enter all values')
+ const signed={percentage:[0,1],percentage_change:[0,1],find_percentage:[0,1],compound_growth:[1],simple_interest:[1],markup:[1],slope:[0],height_estimate:[1]}[current?.id]||[]
+ if(a.some((x,i)=>x<0&&!signed.includes(i)||fields[i].includes('#')&&(!Number.isInteger(x)||x<1)))return notice('Check values','Use valid ranges and whole positive counts.')
+ let r=fn(...a),result=typeof r==='number'?[r]:Object.values(r||{})
+ if(!result.length||result.some(x=>!Number.isFinite(x)))return notice('Check values','Check the range and any zero divisors.')
+ if(typeof r==='number')return notice(fmt(r),u)
  notice(Object.entries(r).map(([k,v])=>k+'  '+fmt(v)).join('\n'))
  }
 }
 function textTool(fn){
  let hint={statistics:'Numbers separated by commas or spaces',roman_numerals:'Whole number from 1 to 3999',number_bases:'Integer, 0x hex or 0b binary',json_formatter:'Enter JSON'}[current.id]||'Type or paste here'
  $('body').innerHTML='<textarea id="text" placeholder="'+hint+'" maxlength="50000"></textarea><div class="row"><button id="clear">Clear</button><button class="gold" id="run">Run</button></div>'
- $('run').onclick=()=>{let v=$('text').value;if(!v.trim())return notice('Enter text');try{notice(fn(v))}catch(e){notice('Invalid input',hint)}}
- $('clear').onclick=()=>{$('text').value='';notice('Enter text')};notice('Tap Run')
+ $('run').onclick=()=>{let v=$('text').value;if(!v.trim()&&current?.id!=='word_count')return notice('Enter text');try{notice(fn(v))}catch(e){notice('Invalid input',hint)}}
+ $('clear').onclick=()=>{$('text').value='';if(current?.id==='word_count')$('run').click();else notice('Enter text')};if(current?.id==='word_count')$('run').click();else notice('Enter text')
 }
 
 

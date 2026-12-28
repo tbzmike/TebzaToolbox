@@ -57,7 +57,7 @@ public class Main extends Activity implements SensorEventListener {
  android.location.LocationManager gps;
  android.location.LocationListener listener=new android.location.LocationListener(){
   public void onLocationChanged(android.location.Location l){if(active&&gpsWanted&&gpsRegistered)js("positionUpdate("+l.getLatitude()+","+l.getLongitude()+","+l.getAccuracy()+","+(l.hasSpeed()?l.getSpeed()*3.6:"null")+","+(l.hasAltitude()?l.getAltitude():"null")+")");}
-  public void onProviderDisabled(String n){note("Turn on location services");}
+  public void onProviderDisabled(String n){js("if(typeof lastGPS!=='undefined'){lastGPS=null;if(document.getElementById('gpsStart'))document.getElementById('gpsStart').hidden=false}");note("Turn on location services");}
   public void onProviderEnabled(String n){}
   public void onStatusChanged(String n,int s,Bundle b){}
  };
@@ -203,7 +203,7 @@ public class Main extends Activity implements SensorEventListener {
     if(op.equals("bt")&&"bluetooth_controller".equals(toolId))bluetoothAction(arg);
    }catch(Exception e){note("Unavailable on this device");}
   });}
-  @JavascriptInterface public void exportFile(String name,String mime,String b64){byte[] bytes=android.util.Base64.decode(b64,0);runOnUiThread(()->{output=bytes;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),25);});}
+  @JavascriptInterface public void exportFile(String name,String mime,String b64){long token=toolGeneration;if(!active||toolId.isEmpty()||b64==null||b64.length()>32000000)return;byte[] bytes;try{bytes=android.util.Base64.decode(b64,0);}catch(Exception e){return;}runOnUiThread(()->{if(!active||token!=toolGeneration||output!=null||isFinishing())return;output=bytes;try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),25);}catch(Exception e){output=null;note("No file picker available");}});}
 
 
   @JavascriptInterface public void read(int n){long token=toolGeneration;runOnUiThread(()->{if(token!=toolGeneration)return;stop();mode=n;sensorAsk=n>0;if(active)start(true);});}

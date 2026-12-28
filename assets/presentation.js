@@ -61,9 +61,13 @@ function readyTool(t){
  }
  if(id==='calculator'){
   let log=document.createElement('div');log.id='calcLog';result.after(log)
+  const saved=()=>{try{return JSON.parse(localStorage.sums||'[]')}catch{return []}}
   function redraw(){
-   log.innerHTML='';for(let s of JSON.parse(localStorage.sums||'[]')){let b=document.createElement('button');b.textContent=s;b.onclick=()=>{$('val').value=s.split(' = ').pop()};log.append(b)}
-  }redraw();area.addEventListener('click',e=>{if(e.target.textContent==='='&&$('answer').textContent.includes(' = ')){localStorage.sums=JSON.stringify([$('answer').textContent,...JSON.parse(localStorage.sums||'[]')].slice(0,6));redraw()}})
+   log.innerHTML='';let values=saved();if(!values.length)return
+   for(let s of values){let b=document.createElement('button');b.textContent=s;b.onclick=()=>{$('val').value=s.split(' = ').pop();$('val').dispatchEvent(new Event('input'));notice('Ready')};log.append(b)}
+   let clear=document.createElement('button');clear.textContent='Clear history';clear.onclick=()=>{localStorage.removeItem('sums');redraw()};log.append(clear)
+  }
+  redraw();area.addEventListener('calculated',e=>{localStorage.sums=JSON.stringify([e.detail,...saved().filter(s=>s!==e.detail)].slice(0,24));redraw()})
  }
  if(id==='sound_meter'||id==='instrument_tuner'||id==='voice_recorder'||id==='gps_speedometer'||id==='path_tracker'||id==='network_speed'){
   area.insertAdjacentHTML('afterbegin','<canvas class="instrument" id="viz" width="680" height="410"></canvas>')
@@ -71,7 +75,7 @@ function readyTool(t){
  }
  if(t.category==='Text & data'){
   let job;cleanup.push(()=>clearTimeout(job))
-  $('text').oninput=()=>{clearTimeout(job);job=setTimeout(()=>{if($('text').value.trim())$('run').click();else notice('Enter text')},250)}
+  $('text').oninput=()=>{clearTimeout(job);job=setTimeout(()=>{if($('text').value.trim()||id==='word_count')$('run').click();else notice('Enter text')},250)}
   $('run').textContent=['shuffle_list','pick_a_line'].includes(id)?'Try again':'Update'
  }
  if(typeof d==='string'){
@@ -101,7 +105,7 @@ function readyTool(t){
  }
  if(id==='countdown_timer'){
   let row=document.createElement('div');row.className='row';$('secs').parentNode.after(row)
-  for(let n of [60,300,600]){let b=document.createElement('button');b.textContent=n/60+' min';b.onclick=()=>{$('secs').value=n;notice(clockLabel(n*1000))};row.append(b)}
+  for(let n of [60,300,600]){let b=document.createElement('button');b.textContent=n/60+' min';b.onclick=()=>{if($('secs').disabled)return;$('secs').value=n;$('secs').dispatchEvent(new Event('input'))};row.append(b)}
   notice(clockLabel(60000))
  }
  if(id==='stopwatch')notice(clockLabel(0))
@@ -122,7 +126,7 @@ function clockLabel(ms){let seconds=Math.floor(ms/1000);return [Math.floor(secon
 function sketch(id,inputs){
  $('sketch')?.remove()
  let [a,b,k]=inputs.map(e=>e.valueAsNumber)
- if(!(a>0&&b>0))return
+ if(!(b>0&&(id==='slope'?a!==0:a>0)))return
  let c=document.createElement('canvas');c.id='sketch';c.width=660;c.height=230;$('body').after(c)
  let g=c.getContext('2d');g.strokeStyle='#2563bb';g.fillStyle='#cce1ff';g.lineWidth=4;g.textAlign='center';g.font='bold 24px sans-serif'
  if(id==='cut_list'){
@@ -131,9 +135,9 @@ function sketch(id,inputs){
  g.fillStyle='#f6c485';g.fillRect(30,60,600,60)
  for(let i=0;i<Math.min(400,n);i++){g.fillStyle=i%2?'#145fba':'#3797de';g.fillRect(30+600*i*(b+k)/a,60,Math.max(1,600*b/a-2),60)}
  g.fillStyle='#163351';g.fillText(n+' pieces   ·   '+fmt(rem)+' mm left before end trim',330,176);return}
- let length=id==='slope'?b:a,height=id==='slope'?a:b,scale=Math.min(430/length,130/height),w=length*scale,h=height*scale,l=330-w/2
- g.beginPath();g.moveTo(l,168);g.lineTo(l+w,168);g.lineTo(l+w,168-h);if(id==='rectangle')g.lineTo(l,168-h);g.closePath();g.fill();g.stroke()
- g.fillStyle='#153257';g.fillText(length,330,204);g.fillText(height,l+w+47,175-h/2)
+ let length=id==='slope'?b:a,height=id==='slope'?Math.abs(a):b,scale=Math.min(430/length,130/height),w=length*scale,h=height*scale,l=330-w/2
+ g.beginPath();g.moveTo(l,168);g.lineTo(l+w,168);if(id==='slope'&&a<0)g.lineTo(l,168-h);else{g.lineTo(l+w,168-h);if(id==='rectangle')g.lineTo(l,168-h)}g.closePath();g.fill();g.stroke()
+ g.fillStyle='#153257';g.fillText(length,330,204);g.fillText(id==='slope'?a:height,id==='slope'&&a<0?l-47:l+w+47,175-h/2)
 }
 function dial(c,f,value,caption,pct=.5){
  if(!c)return
@@ -168,14 +172,15 @@ function instrument(d,v,x,y,z,p,a){
 }
 function pathPlot(){
  let c=$('viz');if(!c||!live.path.length)return
- let g=c.getContext('2d'),p=live.path,lat=p[0][0],cos=Math.cos(lat*Math.PI/180)
- let xy=p.map(([a,b])=>[(b-p[0][1])*cos*111195,(lat-a)*111195])
- let x=xy.map(v=>v[0]),y=xy.map(v=>v[1]),l=Math.min(...x),r=Math.max(...x),t=Math.min(...y),b=Math.max(...y),scale=Math.min(550/Math.max(15,r-l),286/Math.max(15,b-t))
+ let g=c.getContext('2d'),p=live.path,lat=p[0][0],lon=p[0][1],cos=Math.cos(lat*Math.PI/180),xy=[],l=Infinity,r=-Infinity,t=Infinity,b=-Infinity,stride=Math.max(1,Math.floor(p.length/500))
+ // Full points stay in the CSV; limit the display path to about 500 samples and retain segment breaks.
+ for(let i=0;i<p.length;i++){let [a,z,segment]=p[i],u=((z-lon+540)%360-180)*cos*111195,v=(lat-a)*111195;l=Math.min(l,u);r=Math.max(r,u);t=Math.min(t,v);b=Math.max(b,v);if(i%stride===0||i===p.length-1||p[i-1]?.[2]!==segment||p[i+1]?.[2]!==segment)xy.push([u,v,segment])}
+ let scale=Math.min(550/Math.max(15,r-l),286/Math.max(15,b-t))
  g.clearRect(0,0,680,410);g.fillStyle='#2f536f';g.font='bold 24px sans-serif';g.fillText('N ↑',590,48)
  g.strokeStyle='#dbe4ef';g.lineWidth=1;for(let i=0;i<680;i+=42){g.beginPath();g.moveTo(i,0);g.lineTo(i,410);g.moveTo(0,i);g.lineTo(680,i);g.stroke()}
- let coords=xy.map(([u,v])=>[340+(u-(l+r)/2)*scale,205+(v-(t+b)/2)*scale])
- g.beginPath();g.lineWidth=7;g.strokeStyle='#2164ce';coords.forEach(([u,v])=>g.lineTo(u,v));g.stroke()
- for(let i of [0,coords.length-1]){g.fillStyle=i?'#14765e':'#d26030';g.beginPath();g.arc(...coords[i],12,0,Math.PI*2);g.fill()}
+ let coords=xy.map(([u,v,segment])=>[340+(u-(l+r)/2)*scale,205+(v-(t+b)/2)*scale,segment])
+ g.beginPath();g.lineWidth=7;g.strokeStyle='#2164ce';coords.forEach(([u,v,segment],i)=>!i||coords[i-1][2]!==segment?g.moveTo(u,v):g.lineTo(u,v));g.stroke()
+ for(let i of [0,coords.length-1]){g.fillStyle=i?'#14765e':'#d26030';g.beginPath();g.arc(coords[i][0],coords[i][1],12,0,Math.PI*2);g.fill()}
 }
 
 

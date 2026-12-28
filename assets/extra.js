@@ -1,16 +1,20 @@
 
 let lastGPS=null
 function positionUpdate(lat,lon,accuracy,speed,alt){
- if(!window.current||current.category!=="Outdoors")return
- let a=lastGPS,r=Math.PI/180
- if(a&&current.id==='path_tracker'&&accuracy<=30){
- let d=12742000*Math.asin(Math.sqrt(Math.sin((lat-a.lat)*r/2)**2+Math.cos(lat*r)*Math.cos(a.lat*r)*Math.sin((lon-a.lon)*r/2)**2))
- if(d>Math.max(3,accuracy/2)){live.distance+=d;live.path.push([lat,lon]);lastGPS={lat,lon}}
- }else if(accuracy<=30||current.id!=='path_tracker')lastGPS={lat,lon}
- if(current.id==='path_tracker'){if(!live.path.length&&accuracy<=30)live.path.push([lat,lon]);pathPlot()}
- if(current.id==='gps_speedometer')dial($('viz'),speed/160,speed===null?'—':Math.round(speed)+' km/h','Current speed')
- let point=lat.toFixed(6)+', '+lon.toFixed(6)
- notice(current.id==='gps_speedometer'?(speed==null?'Waiting for speed':speed.toFixed(1)+' km/h'):current.id==='path_tracker'?live.distance.toFixed(0)+' m':point,point+'   ±'+Math.round(accuracy)+' m'+(alt!=null?'\nAltitude '+alt.toFixed(1)+' m':''))
+ if(!window.current||current.category!=="Outdoors"||!toolForeground||live.gpsWanted===false||![lat,lon,accuracy].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||accuracy<0)return
+ let id=current.id,a=lastGPS,r=Math.PI/180,point=lat.toFixed(6)+', '+lon.toFixed(6),precise=accuracy<=30
+ if(id==='path_tracker'){
+  if(!precise){lastGPS=null;return notice(live.distance.toFixed(0)+' m','Waiting for a more accurate GPS fix (±'+Math.round(accuracy)+' m). Distance unchanged.')}
+  if(!a){lastGPS={lat,lon};live.segment=(live.segment||0)+1;live.path.push([lat,lon,live.segment,accuracy]);pathPlot()}
+  else{
+   let d=12742000*Math.asin(Math.min(1,Math.sqrt(Math.sin((lat-a.lat)*r/2)**2+Math.cos(lat*r)*Math.cos(a.lat*r)*Math.sin((lon-a.lon)*r/2)**2)))
+   if(d>Math.max(3,accuracy/2)){live.distance+=d;live.path.push([lat,lon,live.segment,accuracy]);lastGPS={lat,lon};pathPlot()}
+  }
+  if(live.path.length>=20000){live.gpsWanted=false;lastGPS=null;N.action('gps_stop','');$('gpsStart').disabled=true;$('gpsStop').disabled=true;notice('Track full','Export the '+live.path.length+' points or Reset track to begin again.');return}
+ }else lastGPS={lat,lon}
+ if(id==='gps_speedometer')dial($('viz'),speed==null?0:speed/160,speed===null?'—':Math.round(speed)+' km/h','Current speed')
+ if($('gpsStart'))$('gpsStart').hidden=true
+ notice(id==='gps_speedometer'?(speed==null?'Waiting for speed':speed.toFixed(1)+' km/h'):id==='path_tracker'?live.distance.toFixed(0)+' m':point,point+'   ±'+Math.round(accuracy)+' m'+(alt!=null?'\nAltitude '+alt.toFixed(1)+' m':'')+(id==='path_tracker'?' · Segment '+live.segment:''))
 }
 function extra(t){
  let id=t.id,act=(op,arg='')=>N.action(op,arg)
@@ -21,20 +25,31 @@ function extra(t){
  if(['sensor_inventory','device_info','wifi_signal','mobile_signal','network_speed'].includes(id)){
  if(!N.info)return
  let last,when
- function read(){let s=N.info(id);if(id==='network_speed'){let a=s.split(',').map(Number),now=performance.now();if(last)dial($('viz'),(a[0]-last[0])*.008/(now-when)/100,((a[0]-last[0])*.008/(now-when)).toFixed(2),'Mbps down'),notice(((a[0]-last[0])*0.008/(now-when)).toFixed(3)+' Mbps down',((a[1]-last[1])*0.008/(now-when)).toFixed(3)+' Mbps up · current device traffic');last=a;when=now}else notice(s)}
- read();if(['wifi_signal','mobile_signal','network_speed'].includes(id)){let timer;let start=()=>{if(!timer&&toolForeground){read();timer=setInterval(read,1000)}},stop=()=>{clearInterval(timer);timer=null;last=null};onLive(stop,start);cleanup.push(stop);start()}return
+ function read(){
+  let s=N.info(id);if(id!=='network_speed'){notice(s);return}
+  let a=String(s).split(',').map(Number),now=performance.now()
+  if(a.length!==2||a.some(n=>!Number.isFinite(n)||n<0)){last=null;dial($('viz'),0,'—','Unavailable');return notice('Traffic counters unavailable','Android did not supply valid device traffic statistics.')}
+  if(!last||a.some((n,i)=>n<last[i])||now<=when){last=a;when=now;dial($('viz'),0,'—','Measuring traffic');return notice('Measuring traffic…','Current device traffic, not an internet speed test.')}
+  let [down,up]=a.map((n,i)=>(n-last[i])*.008/(now-when));last=a;when=now;dial($('viz'),down/100,down.toFixed(2),'Mbps down');notice(down.toFixed(3)+' Mbps down',up.toFixed(3)+' Mbps up · current device traffic')
+ }
+ if(['wifi_signal','mobile_signal','network_speed'].includes(id)){let timer;let start=()=>{if(!timer&&toolForeground){read();timer=setInterval(read,1000)}},stop=()=>{clearInterval(timer);timer=null;last=null};onLive(stop,start);cleanup.push(stop);start()}else read();return
  }
  if(t.category==='Outdoors'){
  if(id.includes('estimate')){
  html('<p>On level ground, enter the angle above or below the horizon. Use Inclinometer for a separate reading. Estimates assume a level base.</p>')
  let hint=$('body').innerHTML
- if(id==='height_estimate')formula(['Distance m,Elevation °,Eye height m=1.6',(d,a,h)=>a<90?h+d*Math.tan(a*pi/180):NaN,'m'])
+ if(id==='height_estimate')formula(['Distance m,Elevation °,Eye height m=1.6',(d,a,h)=>a>-90&&a<90?h+d*Math.tan(a*pi/180):NaN,'m'])
  else formula(['Eye height m=1.6,Downward angle °',(h,a)=>a>0&&a<90?h/Math.tan(a*pi/180):NaN,'m'])
  $('body').insertAdjacentHTML('afterbegin',hint);return}
- lastGPS=null;live.distance=0;live.path=[]
+ lastGPS=null;live.distance=0;live.path=[];live.gpsWanted=true;live.segment=0
  if(id==='gps_camera')cameraTool(id)
- let gpsWanted=true;let gpsStart=button('Start GPS',()=>{gpsWanted=true;act('gps')});gpsStart.id='gpsStart';button('Stop GPS',()=>{gpsWanted=false;act('gps_stop');notice('GPS stopped')});startOnEntry(()=>{if(gpsWanted&&toolForeground)act('gps')});onLive(()=>{},()=>{});
- if(id==='path_tracker')button('Export CSV',()=>writeFile('track.csv','text/csv',new Blob(['latitude,longitude\n'+live.path.join('\n')])))
+ let gpsStart=button('Start / retry GPS',()=>{if(!live.gpsWanted)lastGPS=null;live.gpsWanted=true;gpsStop.disabled=false;act('gps')});gpsStart.id='gpsStart'
+ let gpsStop=button('Stop GPS',()=>{live.gpsWanted=false;lastGPS=null;act('gps_stop');gpsStart.hidden=false;gpsStop.disabled=true;notice(id==='path_tracker'?live.distance.toFixed(0)+' m':'GPS stopped',id==='path_tracker'?'Track paused. Resume to begin a new segment.':'Tap Start / retry GPS to resume.')});gpsStop.id='gpsStop'
+ startOnEntry(()=>{if(live.gpsWanted&&toolForeground)act('gps')});onLive(()=>{lastGPS=null},()=>{if(live.gpsWanted){gpsStart.hidden=false;notice(id==='path_tracker'?live.distance.toFixed(0)+' m':'Waiting for GPS','Waiting for a fresh location fix.')}})
+ if(id==='path_tracker'){
+  button('Reset track',()=>{if(live.path.length&&!confirm('Clear the current in-memory track? Export it first if needed.'))return;live.distance=0;live.path=[];live.segment=0;lastGPS=null;gpsStart.disabled=false;gpsStart.hidden=false;dial($('viz'),0,'','Waiting for a route');notice('0 m','Fresh track; GPS resumes on Start if stopped.')})
+  button('Export CSV',()=>{if(!live.path.length)throw Error('No track points yet');writeFile('track.csv','text/csv',new Blob(['latitude,longitude,segment,accuracy_m\n'+live.path.join('\n')]))})
+ }
  return
  }
  if(id==='ir_remote'){
@@ -46,30 +61,53 @@ function extra(t){
  if(t.category==='Device')return filesTool(id)
  if(id==='speech_to_text'){button('Dictate',()=>act('listen'));return}
  if(id==='bmi'){formula(['Mass kg,Height cm',(w,h)=>w/(h/100)**2,'kg/m²']);return}
- if(id==='day_counter'){html('<label>From<input type="date" id="start"></label><label>Until<input type="date" id="end"></label>');$('body').onchange=()=>notice(fmt(($('end').valueAsNumber-$('start').valueAsNumber)/86400000)+' days');return}
+ if(id==='day_counter'){html('<label>From<input type="date" id="start"></label><label>Until<input type="date" id="end"></label>');let n=new Date(),today=[n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-');$('start').value=$('end').value=today;$('body').onchange=()=>{let d=($('end').valueAsNumber-$('start').valueAsNumber)/86400000;notice(Number.isFinite(d)?fmt(d)+' days':'Choose both dates',d<0?'End is before start':'Calendar days between the dates')};$('body').onchange();return}
  if(id==='random_number'){html('<input type="number" id="min" value="1"><input type="number" id="max" value="100">');button('Draw',()=>{let a=ceil(+$('min').value),b=Math.floor(+$('max').value);notice(b>=a?Math.floor(a+Math.random()*(b-a+1)):'Check limits')});return}
  if(id==='counter'||id==='rpm_meter'){
  let count=0,start=0;notice(id==='counter'?0:'Tap once per revolution')
  button(id==='counter'?'+ 1':'Tap',()=>{if(!count)start=performance.now();count++;notice(id==='counter'?count:count>1?fmt(60000*(count-1)/(performance.now()-start))+' rpm':'Tap again')});if(id==='counter')button('− 1',()=>notice(--count));button('Reset',()=>{count=0;notice(0)});return}
  if(id==='calculator'){
- html('<input id="val" readonly><div class="keys"></div>');let field=$('val')
- for(let k of '7 8 9 ÷ 4 5 6 × 1 2 3 − 0 . = + C ⌫ ( )'.split(' ')){
- let b=button(k,()=>{if(k==='C')field.value='';else if(k==='⌫')field.value=field.value.slice(0,-1);else if(k==='='){
- let src=field.value.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-'),i=0
- function atom(){if(src[i]==='-'){i++;return -atom()}if(src[i]==='('){i++;let a=sum();if(src[i++]!==')')throw Error('Missing )');return a}let m=src.slice(i).match(/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/);if(!m)throw Error('Check expression');i+=m[0].length;return Number(m[0])}
- function product(){let v=atom();while(['*','/'].includes(src[i]))v=src[i++]==='*'?v*atom():v/atom();return v}
- function sum(){let v=product();while(['+','-'].includes(src[i]))v=src[i++]==='+'?v+product():v-product();return v}
- let v=sum();if(i!==src.length||!Number.isFinite(v))throw Error('Check expression');notice(field.value+' = '+fmt(v));field.value=fmt(v)
- }else if(field.value.length<80)field.value+=k})
- document.querySelector('.keys').append(b)
- }return}
+ html('<label>Expression<input id="val" type="text" inputmode="decimal" maxlength="80" autocomplete="off" spellcheck="false" placeholder="0"></label><div class="keys"></div><p>% means divide by 100. Use × and ÷ for multiplication and division.</p>');let field=$('val'),done=false
+ function evaluate(){
+  let src=field.value.trim().replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/\s+/g,'');if(!src)return notice('Enter an expression')
+  let i=0
+  try{
+   function atom(){if(src[i]==='+'||src[i]==='-'){let sign=src[i++];return sign==='-'?-atom():atom()}let v;if(src[i]==='('){i++;v=sum();if(src[i++]!==')')throw Error('Missing )')}else{let m=src.slice(i).match(/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i);if(!m)throw Error('Check expression');i+=m[0].length;v=Number(m[0])}while(src[i]==='%'){i++;v/=100}return v}
+   function product(){let v=atom();while(['*','/'].includes(src[i]))v=src[i++]==='*'?v*atom():v/atom();return v}
+   function sum(){let v=product();while(['+','-'].includes(src[i]))v=src[i++]==='+'?v+product():v-product();return v}
+   let v=sum();if(i!==src.length||!Number.isFinite(v))throw Error('Check expression or division by zero')
+   let answer=field.value.trim()+' = '+fmt(v);notice(answer);field.value=fmt(v);done=true;$('body').dispatchEvent(new CustomEvent('calculated',{detail:answer}))
+  }catch(e){notice('Check expression',e.message);done=false}
+ }
+ function key(k){
+  if(k==='C'){field.value='';done=false;notice('Ready');return}
+  if(k==='⌫'){field.value=field.value.slice(0,-1);done=false;notice('Ready');return}
+  if(k==='=')return evaluate()
+  if(done&&/^[0-9.(]$/.test(k))field.value=''
+  if(field.value.length<80)field.value+=k;done=false;notice('Ready')
+ }
+ field.oninput=()=>{done=false;notice('Ready')};field.onkeydown=e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();key(e.key==='Enter'?'=':'C')}}
+ for(let k of '7 8 9 ÷ 4 5 6 × 1 2 3 − 0 . = + C ⌫ ( ) %'.split(' '))document.querySelector('.keys').append(button(k,()=>key(k)))
+ return}
  if(id==='stopwatch'||id==='countdown_timer'){
- let timer=id==='countdown_timer',start=0,elapsed=0,goal=0,laps=[]
- if(timer)html('<label>Seconds · keep open<input id="secs" type="number" value="60"></label>')
- function tick(){let n=elapsed+(start?Date.now()-start:0),v=timer?goal-n:n;if(timer&&start&&v<=0){start=0;elapsed=0;btn.textContent='Start';beep(880,.6);notice('Time up');return}notice(clockLabel(Math.max(0,v)),laps.join('\n'))}
- let btn=button('Start',b=>{if(start){elapsed+=Date.now()-start;start=0;b.textContent='Resume'}else{if(timer&&!elapsed){goal=+$('secs').value*1000;if(!(goal>0))throw Error('Enter a positive duration')}start=Date.now();b.textContent='Pause'}tick()})
- if(!timer)button('Lap',()=>{if(start)laps.unshift($('answer').textContent)})
- button('Reset',()=>{start=elapsed=goal=0;laps=[];btn.textContent='Start';tick()});later(()=>{if(start)tick()},70);return}
+ let timer=id==='countdown_timer',start=null,elapsed=0,goal=timer?60000:0,laps=[],job=null,completed=false,previousLap=0
+ if(timer)html('<label>Seconds · pauses when you leave this screen<input id="secs" type="number" min="1" max="86400" value="60"></label>')
+ const now=()=>performance.now(),duration=()=>elapsed+(start===null?0:now()-start)
+ function interval(){if(job===null)job=setInterval(tick,100)}
+ function stopInterval(){clearInterval(job);job=null}
+ function selected(){let n=+$('secs').value;return Number.isFinite(n)&&n>=1&&n<=86400?n*1000:0}
+ function sync(){if(timer)$('secs').disabled=start!==null||elapsed>0&&!completed;btn.textContent=start!==null?'Pause':elapsed>0&&!completed?'Resume':'Start'}
+ function tick(){
+  let n=duration(),v=timer?goal-n:n
+  if(timer&&start!==null&&v<=0){start=null;elapsed=goal;completed=true;stopInterval();sync();if(toolForeground)beep(880,.6);notice('Time up','Reset or Start to run another countdown.');return}
+  notice(clockLabel(Math.max(0,v)),laps.join('\n'))
+ }
+ function pause(){if(start!==null){elapsed+=now()-start;start=null;stopInterval();sync();tick()}}
+ let btn=button('Start',()=>{if(start!==null){pause();return}if(timer&&(completed||!elapsed)){goal=selected();if(!goal)throw Error('Enter 1–86400 seconds');elapsed=0;completed=false}start=now();sync();interval();tick()})
+ if(!timer)button('Lap',()=>{if(start!==null){let n=duration();laps.unshift('Lap '+(laps.length+1)+' · '+clockLabel(n-previousLap)+' · Total '+clockLabel(n));previousLap=n;tick()}})
+ button('Reset',()=>{start=null;elapsed=0;completed=false;previousLap=0;laps=[];stopInterval();if(timer)goal=selected();sync();tick()})
+ if(timer)$('secs').oninput=()=>{if(start===null&&(!elapsed||completed)){elapsed=0;completed=false;goal=selected();sync();if(goal)tick();else notice('Enter 1–86400 seconds')}}
+ cleanup.push(stopInterval);onLive(pause,()=>{});sync();tick();return}
  if(id==='paint'||id==='scribble_pad'){
  html('<canvas width="800" height="900" style="touch-action:none"></canvas><input type="color" id="ink"><input type="range" id="width" min="1" max="50" value="6">')
  let c=document.querySelector('canvas'),ctx=c.getContext('2d');ctx.lineCap='round'

@@ -43,12 +43,12 @@ group('Everyday',{
 'Overtime pay':['Hourly rate,Hours,Multiplier=1.5',(a,b,c)=>a*b*c,'gross'],
 'Shift allowance':['Hourly rate,Hours,Allowance %',(a,b,c)=>({Allowance:a*b*c/100,'Including base':a*b*(1+c/100)})],
 'Monthly budget':['Income,Fixed costs,Other spending',(a,b,c)=>a-b-c,'remaining'],
-'Savings goal':['Goal,Already saved,Monthly saving',(a,b,c)=>ceil(Math.max(0,a-b)/c),'months'],
-'Compound growth':['Initial value,Annual rate %,Years #',(a,b,c)=>a*(1+b/100)**c,'annual compounding'],
+'Savings goal':['Goal,Already saved,Monthly saving',(a,b,c)=>a<=b?0:c>0?ceil((a-b)/c):NaN,'months'],
+'Compound growth':['Initial value,Annual rate %,Years #',(a,b,c)=>b>=-100?a*(1+b/100)**c:NaN,'annual compounding'],
 'Simple interest':['Principal,Annual rate %,Years',(a,b,c)=>a*b*c/100,'interest'],
 'Loan payment':['Principal,Annual rate %,Months #',(a,b,c)=>b?a*b/1200/(1-(1+b/1200)**(-c)):a/c,'monthly · fixed rate, no fees'],
 'Profit margin':['Cost,Selling price',(a,b)=>(b-a)*100/b,'%'],
-'Markup':['Cost,Markup %',(a,b)=>a*(1+b/100),'selling price'],
+'Markup':['Cost,Markup %',(a,b)=>b>=-100?a*(1+b/100):NaN,'selling price'],
 'Break even':['Fixed costs,Price per unit,Cost per unit',(a,b,c)=>b>c?ceil(a/(b-c)):NaN,'units'],
 'Exchange rate':['Amount,Target units per 1 source unit',(a,b)=>a*b,'manual rate'],
 'Fuel cost':['Distance km,L per 100 km,Price per litre',(a,b,c)=>({Litres:a*b/100,Cost:a*b*c/100})],
@@ -61,7 +61,7 @@ group('Everyday',{
 'Battery energy':['Capacity mAh,Nominal volts',(a,b)=>a*b/1000,'Wh'],
 'DC power':['Volts,Amps',(a,b)=>a*b,'W'],
 'Ohms law':['Volts,Resistance Ω',(a,b)=>({Amps:a/b,Watts:a*a/b})],
-'Parallel resistance':['R1 Ω,R2 Ω',(a,b)=>a*b/(a+b),'Ω']
+'Parallel resistance':['R1 Ω,R2 Ω',(a,b)=>a===0||b===0?0:a*b/(a+b),'Ω']
 })
 group('Workshop',{
 'Rectangle':['Width,Height',(a,b)=>({Area:a*b,Perimeter:2*(a+b),Diagonal:h(a,b)})],
@@ -94,9 +94,9 @@ group('Workshop',{
 })
 
 
-const lines=t=>t.split(/\r?\n/),num=t=>{let a=t.trim().split(/[,\s]+/).map(Number);if(!a.every(Number.isFinite))throw Error();return a}
+const lines=t=>t.split(/\r?\n/),num=t=>{let a=t.trim().split(/[,\s]+/).filter(Boolean).map(Number);if(!a.length||!a.every(Number.isFinite))throw Error();return a}
 group('Text & data',{
-'Word count':t=>lines(t).length+' lines  ·  '+t.trim().split(/\s+/).length+' words  ·  '+Array.from(t).length+' characters',
+'Word count':t=>(t.length?lines(t).length:0)+' lines  ·  '+(t.trim()?t.trim().split(/\s+/).length:0)+' words  ·  '+Array.from(t).length+' characters',
 'Case changer':t=>t.toUpperCase()+'\n\n'+t.toLowerCase()+'\n\n'+t.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()),
 'Remove duplicates':t=>[...new Set(lines(t))].join('\n'),
 'Sort lines':t=>lines(t).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).join('\n'),
