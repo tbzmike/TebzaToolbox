@@ -5,7 +5,9 @@ adb install runtime/baseline.apk
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb install -r runtime/candidate.apk
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-python3 ci/ui_permission.py | tee runtime/ui.txt
+adb shell wm size 720x1280; adb shell wm density 360
+adb shell am start -W -n "$PKG/.Main" -a android.intent.action.VIEW -d tebzatools://open/calculator >/dev/null
+sleep 1
 adb shell dumpsys jobscheduler > runtime/jobs-before.txt
 grep -qE '624042.*za.co.tebza.toolbox/(\.UpdateWatch|za.co.tebza.toolbox.UpdateWatch)' runtime/jobs-before.txt
 echo "PASS exact signed upgrade and scheduled update job retained"

@@ -20,7 +20,7 @@ public final class CameraInstrumentation extends Instrumentation{
   runOnMainSync(()->web.evaluateJavascript(s,r->{result[0]=r;l.countDown();}));
   if(!l.await(8,TimeUnit.SECONDS))throw new AssertionError("WebView evaluation timed out "+s);return result[0];
  }
- void waitJs(String expr)throws Exception{for(int i=0;i<130;i++){if("true".equals(js(expr)))return;Thread.sleep(100);}throw new AssertionError("Timed out: "+expr+" status="+js("document.getElementById('answer')?.textContent"));}
+ void waitJs(String expr)throws Exception{for(int i=0;i<130;i++){if("true".equals(js(expr)))return;Thread.sleep(100);}throw new AssertionError("Timed out: "+expr+" status="+js("document.getElementById('answer')?.textContent")+" DETAIL="+js("document.getElementById('detail')?.textContent")+" HINT="+js("document.getElementById('docHint')?.textContent"));}
  void waitNative(String name,Object expected)throws Exception{for(int i=0;i<80;i++){if(expected.equals(field(name)))return;Thread.sleep(100);}throw new AssertionError(name+" expected "+expected+" actual "+field(name));}
  void shutter()throws Exception{
   waitJs("document.querySelector('#docVideo')?.srcObject?.active===true&&!$('docCapture').disabled");
@@ -34,7 +34,7 @@ public final class CameraInstrumentation extends Instrumentation{
   shutter();
   runOnMainSync(()->app.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
   waitJs("innerWidth>innerHeight");shutter();
-  js("window.realScan=$('docVideo').srcObject;$('docCapture').click()");waitJs("!$('docResult').hidden&&realScan.getTracks().every(t=>t.readyState==='ended')");
+  System.out.println("Capture diagnostics "+js("(()=>{let v=$('docVideo');return [v.videoWidth,v.videoHeight,v.readyState,typeof ImageCapture,typeof createImageBitmap,innerWidth,innerHeight]})()"));js("window.realScan=$('docVideo').srcObject;$('docCapture').click()");waitJs("!$('docResult').hidden&&realScan.getTracks().every(t=>t.readyState==='ended')");
   js("if(!$('docCorners').hidden)$('docReset').click()");
   waitJs("!$('docSave').hidden&&!$('docSave').disabled");
   check("true".equals(js("$('docImage').width>10&&$('docImage').height>10")),"real captured camera frame not retained");
