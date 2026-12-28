@@ -28,7 +28,7 @@ const advice={
  voice_recorder:'Start recording, then tap Stop to listen and save.',
  microphone:'Use headphones to avoid feedback.',
  timer:'Keep this page open.',
- camera_scanner:'Fit the whole page inside the frame. Hold still, freeze and export.',
+ camera_scanner:'Hold the whole document against a contrasting background. Live edges track automatically. Capture, review and save.',
  text_scanner:'Fill the frame with clear English text. Hold still and tap Read English text.',
  qr_scanner:'Keep the whole QR code in view. Reading stops when the code is recognised.',
  motion_capture:'Prop up the phone. A sudden change holds the frame for you to review.',
@@ -106,12 +106,12 @@ function readyTool(t){
  }
  if(id==='stopwatch')notice(clockLabel(0))
  if(['light_meter','compass','metal_detector','inclinometer','step_counter','protractor','spirit_level','sound_meter','instrument_tuner','path_tracker','gps_speedometer','battery_monitor','countdown_timer','stopwatch','voice_recorder'].includes(id))$('caption').textContent=t.name.toUpperCase()
- if(t.category==='Camera'&&area.querySelector('canvas')||id==='gps_camera'){
+ if((t.category==='Camera'&&id!=='camera_scanner'&&area.querySelector('canvas'))||id==='gps_camera'){
   const canvas=area.querySelector('canvas')
   let start=[...area.querySelectorAll('button')].find(b=>b.textContent==='Start camera')
   if(start){canvas.before(start);start.classList.add('on')
    let wrap=document.createElement('div');wrap.className='photoFrame';canvas.before(wrap);wrap.append(canvas)
-   if(['camera_scanner','qr_scanner','text_scanner'].includes(id))wrap.classList.add('scanFrame')
+   if(['qr_scanner','text_scanner'].includes(id))wrap.classList.add('scanFrame')
   }
  }
  let other=app.querySelector('footer');if(other){

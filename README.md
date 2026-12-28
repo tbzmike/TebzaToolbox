@@ -58,3 +58,6 @@ Colour detector opens a live camera preview when permission is available. The mo
 Other changes include illustrated instruments, activity indicators, direction names, camera guides, an offline GPS route trace, tap-to-select conversion results, remembered units, worked input examples, selected geometry diagrams, quick timer durations, voice recording feedback, signal bars and remote control buttons. The changes do not establish feature parity with every other toolbox.
 
 Run CHROME=/path/to/chromium python3 experience_test.py to test the colour workflows and selected additional views using a simulated camera. Also run test.py, verify.py, verify_shortcuts.py and node test.js. Hardware compatibility and actual EdgeSwitch indexing require testing on Android.
+
+### 0.2.6: offline document scanner
+The Camera scanner keeps the same shortcut and now tracks four document edges in the foreground, then captures on explicit tap, rectifies perspective and defaults to enhanced colour. Choose original colour, gray or B&W, drag manual crop handles, rotate, retake or save image/PDF. Low-confidence detection keeps the original frame instead of clipping content. Camera is released after capture, when stopped, when the tool is left or backgrounded; document pixels stay on device.
