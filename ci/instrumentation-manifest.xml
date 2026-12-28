@@ -1,0 +1,1 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="za.co.tebza.toolbox.test"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:label="Toolbox isolated update tests"/><instrumentation android:name="za.co.tebza.toolbox.LiveEntryInstrumentation" android:targetPackage="za.co.tebza.toolbox"/></manifest>
