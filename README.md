@@ -12,9 +12,13 @@ An Android toolbox with 187 searchable entries for everyday tasks, measurements,
 
 ## Compatibility
 
-Android package `za.co.tebza.toolbox`. Install over 0.2.1 or an earlier signed version without uninstalling. Use a current Android System WebView. The half-circle button switches between following Android, light or dark. Pure black is optional. Tap the three horizontal lines to select a category. The list includes formulas and conversions.
+Android package `za.co.tebza.toolbox`. Install over 0.2.3 or an earlier compatible signed version without uninstalling. Use a current Android System WebView. The half-circle button switches between following Android, light or dark. Pure black is optional. Tap the three horizontal lines to select a category. The list includes formulas and conversions.
 
-The Android app uses local assets. No hosted service, ads or analytics. Network permission is present for paired tools. File exchange and live sharing use WebRTC between two peers without a relay. Pick the same tool on each phone, connect to the same WiFi and exchange the two generated codes privately. Only pair with someone you trust. A host camera offer starts capture. Device control shares the camera and accepts camera torch commands. Disconnect to end. Network privacy settings, local network isolation, Android restrictions or unsupported WebView features may prevent pairing.
+### Updates
+
+Tebza Toolbox checks the official GitHub stable release approximately once daily when Android allows network access and the battery is not low. The OS-scheduled check does not keep a service running; it survives ordinary process removal and reboot after initial app launch (Android may defer it after a force-stop). Notifications appear once per newer stable version if Android notification access is granted. Open the three-line category menu → Check for updates to enable or disable background checks, check manually, or view the official download page. Nothing downloads or installs automatically.
+
+The Android app uses local assets. No hosted service, ads or analytics. Network permission is used for paired tools and the optional GitHub update checker. File exchange and live sharing use WebRTC between two peers without a relay. Pick the same tool on each phone, connect to the same WiFi and exchange the two generated codes privately. Only pair with someone you trust. A host camera offer starts capture. Device control shares the camera and accepts camera torch commands. Disconnect to end. Network privacy settings, local network isolation, Android restrictions or unsupported WebView features may prevent pairing.
 
 Favourites, recent IDs, ruler calibration, theme, notes, lists and office drafts are stored on device. Use Copy or export controls to send data to clipboard or user-chosen files. Speech and calendar actions use installed Android providers. Screen recording uses a foreground service after explicit Android consent and saves video without audio in Movies on Android 10+. Stop it from the system indicator or the app. It can continue after you leave the app.
 

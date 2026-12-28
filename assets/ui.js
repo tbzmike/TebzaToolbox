@@ -24,6 +24,7 @@ function render(){
  const div=document.createElement('div');div.id='categories'
  for(let k of cats){let b=document.createElement('button');b.textContent=k;if(filter===k)b.className='on';b.onclick=()=>{filter=k;render()};div.append(b)}
  const more=document.createElement('button');more.id='moreApps';more.className='more-apps-menu';more.textContent='More apps by Tebza';more.onclick=showMoreApps;div.append(more)
+ const updates=document.createElement('button');updates.id='updates';updates.textContent='Check for updates';updates.onclick=()=>N.openUpdates?.();div.append(updates)
  nav.after(div)}
  let list=filter==='Recent'?recent.map(id=>tools.find(t=>t.id===id)).filter(Boolean):tools.filter(t=>filter==='All'||t.category===filter||filter==='★ Saved'&&fav.includes(t.id))
  const synonyms={compass:'direction north',magnetic_field:'metal detector magnetometer',light_meter:'lux',spirit_level:'bubble',flashlight:'torch',air_pressure:'barometer',ruler:'measure mm',steel_sheet_mass:'weight',speed:'mph kph',statistics:'mean median average',relative_altitude:'altimeter'}

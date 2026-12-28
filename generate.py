@@ -2,9 +2,9 @@ import json,subprocess,html
 tools=json.loads(subprocess.check_output(['node','-e',"console.log(JSON.stringify(require('./assets/tools').tools.map(t=>[t.id,t.name])))"]))
 p='za.co.tebza.toolbox'
 assert len(set(i for i,n in tools))==len(tools)
-perms="INTERNET ACCESS_NETWORK_STATE ACCESS_WIFI_STATE ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION MODIFY_AUDIO_SETTINGS RECORD_AUDIO TRANSMIT_IR ACTIVITY_RECOGNITION BODY_SENSORS FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PROJECTION BLUETOOTH BLUETOOTH_CONNECT".split()
+perms="INTERNET RECEIVE_BOOT_COMPLETED POST_NOTIFICATIONS ACCESS_NETWORK_STATE ACCESS_WIFI_STATE ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION MODIFY_AUDIO_SETTINGS RECORD_AUDIO TRANSMIT_IR ACTIVITY_RECOGNITION BODY_SENSORS FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PROJECTION BLUETOOTH BLUETOOTH_CONNECT".split()
 permissions="".join('<uses-permission android:name="android.permission.%s"/>'%x for x in perms)
-m=f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{p}" android:versionCode="5" android:versionName="0.2.3">
+m=f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{p}" android:versionCode="6" android:versionName="0.2.4">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 {permissions}
 <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
@@ -13,6 +13,8 @@ m=f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" packa
 <uses-feature android:name="android.hardware.camera" android:required="false"/>
 <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
 <application android:allowBackup="false" android:icon="@drawable/icon" android:label="Tebza Toolbox" android:theme="@android:style/Theme.Material.NoActionBar" android:resizeableActivity="true">
+<service android:name=".UpdateWatch" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+<activity android:name=".UpdatesActivity" android:exported="false"/>
 <service android:name=".Capture" android:foregroundServiceType="mediaProjection" android:exported="false"/>
 <activity android:name=".Main" android:windowSoftInputMode="adjustResize" android:exported="true" android:configChanges="uiMode|orientation|screenSize|keyboardHidden|smallestScreenSize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

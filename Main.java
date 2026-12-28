@@ -16,6 +16,10 @@ public class Main extends Activity implements SensorEventListener {
  void note(String s){js("notice("+JSONObject.quote(s)+")");}
  public void onCreate(Bundle b){
   super.onCreate(b);
+  UpdateWatch.channel(this);UpdateWatch.ensureScheduled(this);
+  if(Build.VERSION.SDK_INT>=33&&UpdateWatch.enabled(this)&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0&&!UpdateWatch.prefs(this).getBoolean("permission_requested",false)){
+   UpdateWatch.prefs(this).edit().putBoolean("permission_requested",true).apply();requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},41);
+  }
   sm=getSystemService(SensorManager.class);cm=getSystemService(CameraManager.class);
   configure();w=new WebView(this);chrome();android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(w);setContentView(root);
   root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());return in.consumeSystemWindowInsets();});
@@ -101,6 +105,7 @@ public class Main extends Activity implements SensorEventListener {
   if(code==26&&result==RESULT_OK&&data!=null){java.util.List<String> r=data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);if(r!=null&&!r.isEmpty())note(r.get(0));}
  }
  public void onRequestPermissionsResult(int code,String[] p,int[] g){
+  if(code==41){super.onRequestPermissionsResult(code,p,g);return;}
   boolean ok=g.length>0;for(int i:g)if(i!=0)ok=false;
   if(code==21&&pending!=null){PermissionRequest r=pending;pending=null;if(ok)r.grant(r.getResources());else r.deny();return;}
   if(code==31&&ok){mode=21;start();return;}if(code==22){if(checkSelfPermission("android.permission.ACCESS_FINE_LOCATION")==0)locate();else note("Enable precise location for GPS");return;}
@@ -112,6 +117,7 @@ public class Main extends Activity implements SensorEventListener {
   try{if(!gps.isProviderEnabled("gps")){note("Enable GPS first");return;}gps.requestLocationUpdates("gps",1000,0,listener);note("Waiting for GPS outdoors…");}catch(Exception e){note("GPS unavailable");}
  }
  class Bridge {
+  @JavascriptInterface public void openUpdates(){runOnUiThread(()->{if(active&&!isFinishing())startActivity(new Intent(Main.this,UpdatesActivity.class));});}
   @JavascriptInterface public void openRecommendation(String id){
    final String url;
    if("edgeswitch".equals(id))url="https://github.com/tbzmike/edgeswitch/releases/latest";
