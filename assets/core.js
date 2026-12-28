@@ -20,11 +20,32 @@ function tile(t){
  let color=['#2164ce','#067f76','#8c4bc3','#c35922','#287d43','#bd4066'][(tools.indexOf(t)+2*Math.floor(tools.indexOf(t)/3))%6]
  return '<button data-id="'+t.id+'"><b style="--ink:'+color+'">'+svg(icons[t.id])+'</b>'+t.name+(fav.includes(t.id)?'<small>★</small>':'')+'</button>'
 }
-let cleanup=[],session=0
-function leave(){session++;for(let f of cleanup.splice(0))try{f()}catch(e){}}
-function later(f,n){let j=setInterval(f,n);cleanup.push(()=>clearInterval(j))}
-function stopMedia(){if(window.pauseColour){window.pauseColour();return}if(peerVisibility){peerVisibility(true);return}if(window.current&&cleanup.length){leave();notice('Paused','Reopen the tool to restart.')}}
-const button=(title,fn)=>{let b=document.createElement('button');b.textContent=title;b.onclick=async()=>{try{await fn(b)}catch(e){notice('Could not complete',e.message)}};$('body').append(b);return b}
+let cleanup=[],session=0,toolForeground=true,entryStarts=[],liveLifecycle=[]
+function leave(){session++;entryStarts=[];liveLifecycle=[];for(let f of cleanup.splice(0))try{f()}catch(e){}}
+function later(f,n){let j=setInterval(f,n);cleanup.push(()=>clearInterval(j));return j}
+function onLive(pause,resume){liveLifecycle.push({pause,resume})}
+function startOnEntry(fn){entryStarts.push(fn)}
+async function finishEntry(){
+ let id=session
+ while(id===session&&toolForeground&&entryStarts.length){
+  let fn=entryStarts.shift();try{await fn()}catch(e){if(id===session&&toolForeground)notice('Could not complete',e.message)}
+ }
+}
+async function setToolForeground(on){
+ on=!!on;if(toolForeground===on)return;toolForeground=on
+ let id=session
+ if(!on){
+  if(liveLifecycle.length){for(let item of [...liveLifecycle])try{item.pause()}catch(e){}}
+  else if(peerVisibility){peerVisibility(true);leave();notice('Connection stopped','Reopen and reconnect when ready.')}
+  else if(window.current&&cleanup.length){leave();notice('Paused','Reopen the tool to restart.')}
+ }else{
+  for(let item of [...liveLifecycle]){if(id!==session||!toolForeground)return;if(item.resume)try{await item.resume()}catch(e){}}
+  await finishEntry()
+ }
+}
+function stopMedia(){setToolForeground(false)}
+if(!window.Native)document.addEventListener('visibilitychange',()=>setToolForeground(!document.hidden))
+const button=(title,fn)=>{let b=document.createElement('button');b.textContent=title;b.onclick=async()=>{let token=session;try{await fn(b)}catch(e){if(token===session&&toolForeground)notice('Could not complete',e.message)}};$('body').append(b);return b}
 function html(s){$('body').innerHTML=s}
 function loadLib(file){return new Promise((ok,no)=>{let s=document.createElement('script');s.onload=ok;s.onerror=no;s.src='vendor/'+file+'.js';document.head.append(s)})}
 function writeFile(name,type,blob){

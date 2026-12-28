@@ -22,7 +22,7 @@ function colourStudio(){
  const glyph=k=>svg(colourArt[k]),root=document.createElement('div')
  root.id='studio';document.body.append(root)
  app.hidden=true
- let mode=0,stream,frameJob,request=0,front=false,held=false,torch=false,px=.5,py=.5,rgb=[83,133,98],reading=false,disposed=false
+ let mode=0,stream,frameJob,request=0,front=false,held=false,torch=false,px=.5,py=.5,rgb=[83,133,98],reading=false,disposed=false,wanted=true,opening=false
  let saved=JSON.parse(localStorage.swatches||'[]'),stops=['#1247A0','#F7BB72']
  root.innerHTML='<div class="studioTop"><button id="cdback" aria-label="Back">'+glyph('arrow-left')+'</button><span>Colour detector</span><button id="cdstar" aria-label="Favourite">'+glyph('star')+'</button><button id="cdhelp" aria-label="Help">'+glyph('circle-help')+'</button></div><div id="viewfinder"></div><div id="modes"></div><div id="sheet" hidden></div>'
  const stage=$('viewfinder')
@@ -30,10 +30,11 @@ function colourStudio(){
  function updateStar(){$('cdstar').classList.toggle('chosen',fav.includes('colour_detector'))}
  $('cdstar').onclick=()=>{$('save').click();updateStar()};updateStar()
  function stop(){
- request++;clearInterval(frameJob);stream?.getTracks().forEach(t=>t.stop());stream=null;torch=false
+ request++;opening=false;clearInterval(frameJob);stream?.getTracks().forEach(t=>t.stop());stream=null;torch=false
  }
  cleanup.push(()=>{disposed=true;stop();root.remove();app.hidden=false;window.pauseColour=null;window.colourBack=null})
- window.pauseColour=()=>{if(!mode&&stream){stop();$("feed").hidden=true;$("target").hidden=true;$("freeze").disabled=true;$("lamp").disabled=true;if(!held)status('Camera paused','Start camera')}}
+ window.pauseColour=()=>{if(!mode&&(stream||opening)){stop();$("feed").hidden=true;$("target").hidden=true;$("freeze").disabled=true;$("lamp").disabled=true;if(!held)status('Camera paused','Start camera')}}
+ onLive(()=>window.pauseColour?.(),()=>{if(!mode&&wanted&&!held)return start()})
  window.colourBack=()=>{if(!$('sheet').hidden)closeSheet();else home()}
  function closeSheet(){$('sheet').hidden=true;if(mode===0&&!held&&stream)tick()}
  function show(content){
@@ -70,7 +71,7 @@ function colourStudio(){
  }
  function status(msg,btn){
  let s=$('cdstatus');if(!s)return;s.hidden=!msg;s.textContent=msg
- if(btn){let b=document.createElement('button');b.textContent=btn;b.onclick=()=>mode?$('cdfile').click():start();s.append(b)}
+ if(btn){let b=document.createElement('button');b.textContent=btn;b.onclick=()=>{if(mode)$('cdfile').click();else{wanted=true;start()}};s.append(b)}
  }
  function target(){
  $('target').style.left=px*100+'%';$('target').style.top=py*100+'%'
@@ -101,22 +102,22 @@ function colourStudio(){
  c.hidden=false;held=true;$('feed').hidden=true;$('target').hidden=false;tick()
  }
  async function start(){
- stop();let token=request
+ if(!toolForeground||!wanted||disposed||mode)return;stop();let token=request;opening=true
  held=false;reading=false;$('freeze').disabled=true;$('still').hidden=true;$('feed').hidden=false;$('target').hidden=true
  $('cdname').textContent='Point at a colour';$('freeze').textContent='Freeze';$('lamp').disabled=true;$('lamp').classList.remove('lit')
  status('Opening camera…')
  try{
  let s=await navigator.mediaDevices.getUserMedia({video:{facingMode:front?{exact:'user'}:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false})
- if(token!==request||disposed){s.getTracks().forEach(t=>t.stop());return}
+ if(token!==request||disposed||!toolForeground||!wanted){s.getTracks().forEach(t=>t.stop());return}
  stream=s;let v=$('feed');v.srcObject=s;await v.play()
- if(token!==request)return
- let track=s.getVideoTracks()[0];front=(track.getSettings?.().facingMode|| (front?'user':'environment'))==='user'
+ if(token!==request||disposed||!toolForeground)return
+ opening=false;let track=s.getVideoTracks()[0];front=(track.getSettings?.().facingMode|| (front?'user':'environment'))==='user'
  stage.classList.toggle('mirror',front);$('lamp').disabled=!track.getCapabilities?.().torch
  status('');$('target').hidden=false;tick();frameJob=setInterval(tick,125)
- }catch(e){if(token!==request)return;stop();let wasFront=front;front=false;status(wasFront?'Front camera unavailable':e.name==='NotAllowedError'?'Allow camera access, or choose Photo below.':'Camera unavailable. Try Photo instead.',wasFront?'Use rear camera':'Try again')}
+ }catch(e){if(token!==request)return;stop();wanted=false;let wasFront=front;front=false;status(wasFront?'Front camera unavailable':e.name==='NotAllowedError'?'Allow camera access, or choose Photo below.':'Camera unavailable. Try Photo instead.',wasFront?'Use rear camera':'Try again')}
  }
  function select(i){
- stop();mode=i;px=py=.5;held=false;reading=false
+ stop();mode=i;wanted=i===0;px=py=.5;held=false;reading=false
  Array.from($('modes').children).forEach((b,n)=>b.classList.toggle('selected',n===i))
  stage.className=i===1?'photo':i>1?'mix':''
  let badge='<button id="readout"><span></span><div id="cdname">Choose a colour</div>'+glyph('chevron-right')+'</button>'
@@ -133,10 +134,10 @@ function colourStudio(){
  let im=new Image(),u=URL.createObjectURL(f),token=++request;im.src=u
  try{await im.decode();if(token===request){status('');px=py=.5;capture(im)}}catch{if(token===request)status('Choose another image.')}finally{URL.revokeObjectURL(u)}}
  }else{
- $('flip').onclick=()=>{front=!front;start()}
- $('freeze').onclick=()=>{if(held){start();return}capture($('feed'));stop();$('lamp').disabled=true;$('lamp').classList.remove('lit');$('freeze').textContent='Resume'}
+ $('flip').onclick=()=>{front=!front;wanted=true;start()}
+ $('freeze').onclick=()=>{if(held){wanted=true;start();return}capture($('feed'));wanted=false;stop();$('lamp').disabled=true;$('lamp').classList.remove('lit');$('freeze').textContent='Resume'}
  $('lamp').onclick=async()=>{try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:!torch}]});torch=!torch;$('lamp').classList.toggle('lit',torch)}catch{status('Flashlight unavailable');setTimeout(()=>{if(!disposed&&stream)status('')},1600)}}
- start()
+ if(current?.id==='colour_detector'&&document.getElementById('cdback'))start()
  }
  return}
  stage.innerHTML='<div id="preview">'+badge+'</div><div id="palette"></div>'

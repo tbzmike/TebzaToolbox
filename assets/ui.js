@@ -5,7 +5,7 @@ window.current=null
 window.moreAppsOpen=false
 const symbols=['◎','◉','∠','∿','☀','◌','△','↻','↗','◍','ϟ','☼','◻','╫']
 function home(){leave();app.classList.remove('usingTool');delete app.dataset.tool;
- current=null;window.moreAppsOpen=false;N.read(0)
+ current=null;window.moreAppsOpen=false;N.enterTool?.('');N.read(0)
  app.innerHTML='<header><div class="brand"><span>'+svg('<rect x="2" y="7" width="20" height="14" rx="3"/><path d="M8 7V4h8v3M2 13h20M12 11v5"/>')+'</span>Tebza Toolbox<button aria-label="Appearance" id="theme">'+themeIcon+'</button></div><div id="themes"></div><div class="search">'+svg(icons.magnifier)+'<input type="search" id="query" placeholder="Find a tool or unit"></div></header><nav></nav><div id="results"></div>'
  $('theme').onclick=appearance
  $('query').value=q;$('query').oninput=e=>{q=e.target.value;filter='All';render()}
@@ -40,7 +40,7 @@ const recommendedApps=[
  {id:'smart_s_launcher',name:'Smart S Launcher',detail:'A fast, search-focused Android home screen for apps and contacts.',ink:'#8c4bc3',icon:'<path d="m3 10 9-7 9 7v10H3z"/><circle cx="11" cy="13" r="3"/><path d="m13 15 3 3"/>'}
 ]
 function showMoreApps(){
- window.lastY=scrollY;leave();current=null;window.moreAppsOpen=true;N.read(0)
+ window.lastY=scrollY;leave();current=null;window.moreAppsOpen=true;N.enterTool?.('');N.read(0)
  app.classList.remove('usingTool');delete app.dataset.tool
  app.innerHTML='<div class="row"><button id="back">‹ Toolbox</button></div><h1>More apps by Tebza</h1><p>Discover more free-to-download Android apps from the same developer.</p><div class="more-apps-list">'+recommendedApps.map(a=>'<button class="more-app-card" data-recommendation="'+a.id+'"><span class="more-app-symbol" style="--ink:'+a.ink+'">'+svg(a.icon)+'</span><span class="more-app-copy"><span class="more-app-name">'+a.name+'</span><span class="more-app-detail">'+a.detail+'</span><span class="more-app-link">View latest release ↗</span></span></button>').join('')+'</div><p>Choose an app to open its official GitHub release page in your browser.</p>'
  $('back').onclick=home
@@ -49,7 +49,7 @@ function showMoreApps(){
 }
 function openTool(id){leave();window.moreAppsOpen=false;
  let t=tools.find(t=>t.id===id);if(!t)return home()
- if(!current)window.lastY=scrollY;current=t;live={points:[]};recent=[id,...recent.filter(x=>x!==id)].slice(0,12);localStorage.recent=JSON.stringify(recent)
+ if(!current)window.lastY=scrollY;current=t;N.enterTool?.(id);live={points:[]};recent=[id,...recent.filter(x=>x!==id)].slice(0,12);localStorage.recent=JSON.stringify(recent)
  app.innerHTML='<div class="row"><button id="back">‹ Toolbox</button><button id="save"></button></div><h1>'+t.name+'</h1><div id="body"></div><section><small id="caption">RESULT</small><strong id="answer">Enter values</strong><div id="detail"></div></section><div class="row"><button id="copy">Copy</button><button id="link">Copy link</button></div><footer><button id="expose"></button><p>EdgeSwitch can find this tool by name. The launcher icon is optional and only adds an app drawer entry.</p></footer>'
  $('back').onclick=home
  const star=()=>{$('save').classList.toggle('faved',fav.includes(id));$('save').textContent=fav.includes(id)?'★ Saved':'☆ Save'}
@@ -59,12 +59,12 @@ function openTool(id){leave();window.moreAppsOpen=false;
  $('link').onclick=()=>N.copy('tebzatools://open/'+id)
  $('copy').onclick=()=>N.copy($('answer').textContent+'\n'+$('detail').textContent)
  let d=t.definition;N.read(0)
- if(id==='colour_detector'){colourStudio();scrollTo(0,0);return}
+ if(id==='colour_detector'){colourStudio();finishEntry();scrollTo(0,0);return}
  if(typeof d==='string')unit(t.name,d)
  else if(Array.isArray(d))formula(d)
  else if(typeof d==='function')textTool(d)
  else if(typeof d==="number")meter(d);else extra(t)
- readyTool(t);moreControls(id);if(typeof d==='string')unitCards()
+ readyTool(t);moreControls(id);if(typeof d==='string')unitCards();finishEntry()
  scrollTo(0,0)
 }
 function notice(s,detail=''){if(!$('answer'))return;

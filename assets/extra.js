@@ -22,7 +22,7 @@ function extra(t){
  if(!N.info)return
  let last,when
  function read(){let s=N.info(id);if(id==='network_speed'){let a=s.split(',').map(Number),now=performance.now();if(last)dial($('viz'),(a[0]-last[0])*.008/(now-when)/100,((a[0]-last[0])*.008/(now-when)).toFixed(2),'Mbps down'),notice(((a[0]-last[0])*0.008/(now-when)).toFixed(3)+' Mbps down',((a[1]-last[1])*0.008/(now-when)).toFixed(3)+' Mbps up · current device traffic');last=a;when=now}else notice(s)}
- read();if(['wifi_signal','mobile_signal','network_speed'].includes(id))later(read,1000);return
+ read();if(['wifi_signal','mobile_signal','network_speed'].includes(id)){let timer;let start=()=>{if(!timer&&toolForeground){read();timer=setInterval(read,1000)}},stop=()=>{clearInterval(timer);timer=null;last=null};onLive(stop,start);cleanup.push(stop);start()}return
  }
  if(t.category==='Outdoors'){
  if(id.includes('estimate')){
@@ -33,7 +33,7 @@ function extra(t){
  $('body').insertAdjacentHTML('afterbegin',hint);return}
  lastGPS=null;live.distance=0;live.path=[]
  if(id==='gps_camera')cameraTool(id)
- button('Start GPS',()=>act('gps'));button('Stop GPS',()=>N.read(0))
+ let gpsWanted=true;let gpsStart=button('Start GPS',()=>{gpsWanted=true;act('gps')});gpsStart.id='gpsStart';button('Stop GPS',()=>{gpsWanted=false;act('gps_stop');notice('GPS stopped')});startOnEntry(()=>{if(gpsWanted&&toolForeground)act('gps')});onLive(()=>{},()=>{});
  if(id==='path_tracker')button('Export CSV',()=>writeFile('track.csv','text/csv',new Blob(['latitude,longitude\n'+live.path.join('\n')])))
  return
  }
@@ -41,7 +41,7 @@ function extra(t){
  html('<p>Samsung TV · 38 kHz NEC. Requires a phone with an IR emitter.</p><input id="code" placeholder="8 hex digits in transmission order">')
  for(let [name,value] of Object.entries({'Power':'E0E040BF','Vol +':'E0E0E01F','Vol −':'E0E0D02F','Mute':'E0E0F00F','CH +':'E0E048B7','CH −':'E0E008F7','Send code':''}))button(name,()=>{let c=value||$('code').value;if(!/^[a-f0-9]{8}$/i.test(c))throw Error('Enter eight hex digits');act('ir',c)})
  return}
- if(id==='bluetooth_controller'){html('<p>Paired Bluetooth Classic serial devices (SPP)</p><input id="address" placeholder="Device MAC address"><input id="command" placeholder="Command">');button('List paired',()=>act('bt'));button('Send',()=>act('bt',$('address').value+$('command').value));return}
+ if(id==='bluetooth_controller'){html('<p>Paired Bluetooth Classic serial devices (SPP)</p><input id="address" placeholder="Device MAC address"><input id="command" placeholder="Command">');startOnEntry(()=>act('bt'));button('List paired',()=>act('bt'));button('Send',()=>act('bt',$('address').value+$('command').value));return}
  if(id==='screen_recorder'){html('<p>Capture the screen without audio. Android will ask before each recording. Stop using the notification or system capture controls.</p>');button('Record screen',()=>act('capture'));button('Stop recording',()=>act('end'));return}
  if(t.category==='Device')return filesTool(id)
  if(id==='speech_to_text'){button('Dictate',()=>act('listen'));return}

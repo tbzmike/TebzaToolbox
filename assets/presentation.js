@@ -19,10 +19,10 @@ const advice={
  linear_acceleration:'Move the phone to see changes in speed or direction.',
  g_force:'At rest, a phone on a desk should read about 1 g.',
  heart_rate:'Requires a dedicated heart rate sensor. The camera is not used.',
- gps_speedometer:'Start GPS outdoors. The dial updates when the phone reports a speed.',
+ gps_speedometer:'GPS starts when you open this tool. Outdoors gives the best signal.',
  path_tracker:'Start outdoors, then walk. The line traces your route with north at the top.',
  my_location:'Start GPS outdoors. The smaller the accuracy distance, the more precise the reading.',
- gps_camera:'Start GPS and wait for coordinates before starting the camera.',
+ gps_camera:'Camera and GPS start when you open this tool. Coordinates appear once a location fix is available.',
  sound_meter:'Compare quiet and loud sounds. The meter shows microphone input, not calibrated room loudness.',
  instrument_tuner:'Play one steady note. Aim for the centre of the scale.',
  voice_recorder:'Start recording, then tap Stop to listen and save.',
@@ -34,7 +34,7 @@ const advice={
  motion_capture:'Prop up the phone. A sudden change holds the frame for you to review.',
  night_camera:'Adjust brightness to reveal details in dim light. The camera still needs some light.',
  stop_motion:'Move the object slightly between frames. Add each frame, then play the sequence.',
- magnifier:'Start the camera and move the zoom slider. Freeze the image to read small print.',
+ magnifier:'The camera starts automatically. Move the zoom slider or freeze the image to read small print.',
  mirror:'Use the front camera as a mirror. Freeze to check the image.',
  photo_editor:'Choose a picture, adjust the preview, then save a new copy.',
  ascii_camera:'Point at a simple shape to turn the picture into text.',
@@ -110,7 +110,6 @@ function readyTool(t){
   const canvas=area.querySelector('canvas')
   let start=[...area.querySelectorAll('button')].find(b=>b.textContent==='Start camera')
   if(start){canvas.before(start);start.classList.add('on')
-   start.addEventListener('click',()=>{start.textContent='Resume camera'})
    let wrap=document.createElement('div');wrap.className='photoFrame';canvas.before(wrap);wrap.append(canvas)
    if(['camera_scanner','qr_scanner','text_scanner'].includes(id))wrap.classList.add('scanFrame')
   }

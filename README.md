@@ -12,7 +12,11 @@ An Android toolbox with 187 searchable entries for everyday tasks, measurements,
 
 ## Compatibility
 
-Android package `za.co.tebza.toolbox`. Install over 0.2.3 or an earlier compatible signed version without uninstalling. Use a current Android System WebView. The half-circle button switches between following Android, light or dark. Pure black is optional. Tap the three horizontal lines to select a category. The list includes formulas and conversions.
+Android package `za.co.tebza.toolbox`. Install over 0.2.4 or an earlier compatible signed version without uninstalling. Use a current Android System WebView. The half-circle button switches between following Android, light or dark. Pure black is optional. Tap the three horizontal lines to select a category. The list includes formulas and conversions.
+
+### Automatic live tools
+
+Opening a live camera, sound meter, tuner, microphone monitor, GPS or sensor tool starts the corresponding local preview/readings without an extra Start button. Android still asks for any missing permission; a grant resumes the selected tool. Leaving a live tool or moving it to the background releases sensors and streams; returning resumes passive previews unless stopped/frozen. Photos, recording, dictation, torch activation, IR transmission and peer sharing remain explicit actions. Sensor availability depends on the phone.
 
 ### Updates
 

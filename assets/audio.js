@@ -33,22 +33,37 @@ function soundTool(id){
  $('body').insertAdjacentHTML('beforeend','<label>'+(met?'BPM':'Frequency Hz')+'<input id="hz" type="number" value="'+(met?100:440)+'"></label>')
  button('Play',()=>{let v=+$('hz').value;if(v<20||v>(met?300:18000))throw Error('Check range');leave();let ac=audioContext();if(met){beep(800,.04,ac);later(()=>beep(800,.04,ac),60000/v)}else beep(v,30,ac);notice(met?v+' BPM':v+' Hz · up to 30 s')})
  button('Stop',()=>{leave();notice('Stopped')});return}
- let rec,blob,stream
+ let rec,blob,stream,ac,timer,opening=false,request=0,wanted=id!=='voice_recorder',startButton,stopButton
+ const passive=id!=='voice_recorder'
  if(id==='microphone')$('body').insertAdjacentHTML('beforeend','<p>Use headphones to avoid feedback. Starts at low volume.</p>')
  if(id==='sound_meter')$('body').insertAdjacentHTML('beforeend','<p>Digital input level in dBFS. This is not calibrated environmental dB SPL.</p><meter id="meter" min="-90" max="0" style="width:100%"></meter>')
- button('Start',async()=>{
- if(stream&&stream.active)return
- stream=await media({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
- if(id==='voice_recorder'){
- rec=new MediaRecorder(stream);let chunks=[]
- rec.ondataavailable=e=>chunks.push(e.data)
- rec.onstop=()=>{blob=new Blob(chunks,{type:rec.mimeType});play(blob)}
- rec.start(1000);let begun=Date.now();later(()=>{let n=Date.now()-begun;dial($('viz'),n%60000/60000,clockLabel(n).slice(0,8),'Recording',1)},180);notice('Recording');return}
- let ac=audioContext(),src=ac.createMediaStreamSource(stream)
- if(id==='microphone'){let g=ac.createGain();g.gain.value=.12;src.connect(g);g.connect(ac.destination);notice('Monitoring');return}
+ function controls(){if(startButton){startButton.hidden=opening||!!stream?.active;stopButton.disabled=!opening&&!stream?.active}}
+ function halt(){
+  request++;opening=false;clearInterval(timer);timer=null
+  if(rec&&rec.state==='recording')try{rec.stop()}catch(e){}
+  if(stream)stream.getTracks().forEach(t=>t.stop())
+  stream=null;if(ac){ac.close().catch(()=>{});ac=null}controls()
+ }
+ async function startSound(){
+  if(!wanted||!toolForeground||opening||stream?.active)return
+  let token=session,ticket=++request;opening=true;controls();notice('Opening microphone…')
+  try{
+   let received=await media({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}},true)
+   if(ticket!==request||token!==session||!toolForeground||!wanted){received.getTracks().forEach(t=>t.stop());return}
+   stream=received;opening=false;controls()
+   for(let track of stream.getTracks())track.addEventListener('ended',()=>{if(stream===received){wanted=false;halt();notice('Microphone stopped','Tap Start to retry.')}})
+   if(id==='voice_recorder'){
+    rec=new MediaRecorder(stream);let recording=rec,chunks=[]
+    recording.ondataavailable=e=>chunks.push(e.data)
+    recording.onstop=()=>{if(token===session&&rec===recording){blob=new Blob(chunks,{type:recording.mimeType});play(blob)}}
+    rec.start(1000);let begun=Date.now();timer=setInterval(()=>{if(toolForeground&&token===session){let n=Date.now()-begun;dial($('viz'),n%60000/60000,clockLabel(n).slice(0,8),'Recording',1)}},180);notice('Recording');return
+   }
+   ac=new AudioContext();ac.resume().catch(()=>{});let src=ac.createMediaStreamSource(stream)
+   if(id==='microphone'){let g=ac.createGain();g.gain.value=.12;src.connect(g);g.connect(ac.destination);notice('Monitoring');return}
  let analyser=ac.createAnalyser();analyser.fftSize=4096;src.connect(analyser)
  let values=new Float32Array(4096)
- later(()=>{
+ timer=setInterval(()=>{
+ if(!toolForeground||token!==session||!stream?.active)return;
  analyser.getFloatTimeDomainData(values);let rms=Math.sqrt(values.reduce((s,v)=>s+v*v,0)/values.length)
  if(id==='sound_meter'){let db=20*Math.log10(Math.max(.00001,rms));$('meter').value=db;dial($('viz'),Math.max(0,(90+db)/90),db< -60?'Quiet':db< -30?'Moderate':db< -6?'Loud':'Near limit','Microphone level',db> -6?1:0);notice(db.toFixed(1)+' dBFS');return}
  if(rms<.008){dial($('viz'),0,'—','Play a note');return notice('Awaiting a steady note')}
@@ -62,8 +77,12 @@ function soundTool(id){
  let cents=Math.round((n-m)*100);dial($('viz'),(cents+50)/100,'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[m%12]+(Math.floor(m/12)-1),Math.abs(cents)<5?'In tune':cents<0?'Tune up ↑':'Tune down ↓')
  notice('C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[m%12]+(Math.floor(m/12)-1),f.toFixed(1)+' Hz · '+Math.round((n-m)*100)+' cents')
  },150)
- })
- button('Stop',()=>{if(rec&&rec.state==='recording')rec.stop();leave();audio.pause();if($('viz'))dial($('viz'),0,'',rec?'Recording stopped':'Stopped');notice(rec?'Tap play to listen':'Stopped')})
+  }catch(e){if(ticket!==request||token!==session)return;wanted=false;halt();notice(e.name==='NotAllowedError'?'Microphone access denied':'Microphone unavailable','Tap Start to retry.')}
+ }
+ startButton=button('Start',()=>{wanted=true;return startSound()});startButton.id='micStart'
+ stopButton=button('Stop',()=>{wanted=false;halt();audio.pause();if($('viz'))dial($('viz'),0,'',rec?'Recording stopped':'Stopped');notice(rec?'Tap play to listen':'Stopped')})
+ cleanup.push(()=>{wanted=false;halt()});onLive(()=>{if(!passive)wanted=false;halt();audio.pause();if(wanted)notice('Microphone paused')},()=>{if(passive)return startSound()})
+ controls();if(passive)startOnEntry(startSound)
  if(id==='voice_recorder')button('Save',()=>{if(!blob){notice("Record a clip first");return}if(blob)writeFile(blob.type.includes('mp4')?'recording.m4a':'recording.webm',blob.type.split(';')[0],blob)})
 }
 
