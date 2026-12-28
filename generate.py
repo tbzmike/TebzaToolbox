@@ -4,7 +4,7 @@ p='za.co.tebza.toolbox'
 assert len(set(i for i,n in tools))==len(tools)
 perms="INTERNET RECEIVE_BOOT_COMPLETED POST_NOTIFICATIONS ACCESS_NETWORK_STATE ACCESS_WIFI_STATE ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION MODIFY_AUDIO_SETTINGS RECORD_AUDIO TRANSMIT_IR ACTIVITY_RECOGNITION BODY_SENSORS FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PROJECTION BLUETOOTH BLUETOOTH_CONNECT".split()
 permissions="".join('<uses-permission android:name="android.permission.%s"/>'%x for x in perms)
-m=f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{p}" android:versionCode="9" android:versionName="0.2.7">
+m=f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{p}" android:versionCode="10" android:versionName="0.2.8">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 {permissions}
 <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>

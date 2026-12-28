@@ -130,6 +130,7 @@ Path tracker	tebzatools://open/path_tracker
 GPS camera	tebzatools://open/gps_camera
 Height estimate	tebzatools://open/height_estimate
 Distance estimate	tebzatools://open/distance_estimate
+Horizontal length	tebzatools://open/horizontal_length
 Magnifier	tebzatools://open/magnifier
 Mirror	tebzatools://open/mirror
 Night camera	tebzatools://open/night_camera

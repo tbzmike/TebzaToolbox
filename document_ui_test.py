@@ -4,7 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ['CHROME'],args=['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required'])
- a=b.new_page(viewport={'width':360,'height':800},permissions=['camera','microphone'])
+ a=b.new_page(viewport={'width':320,'height':480},permissions=['camera','microphone'])
  errors=[];a.on('pageerror',lambda e:errors.append(str(e)))
  a.add_init_script("""window.streams=[];window.exports=[];window.failPermission=false;window.blank=false;window.offset=0;
  window.Native={read(){},enterTool(){},enabled(){return false},dark(){return false},exportFile(name,type,b){exports.push({name,type,b})}};
@@ -18,12 +18,20 @@ with sync_playwright() as p:
  a.fill('#query','document scanner');a.locator('[data-id=camera_scanner]').click()
  a.wait_for_function("()=>document.querySelector('#docVideo')?.srcObject?.active===true && document.querySelector('#docHint').textContent.includes('Page edges found')")
  assert a.locator('#docCapture').is_enabled() and not a.locator('#cameraStart').is_visible()
+ def assert_shutter():
+  assert a.locator('#docCapture').is_visible() and a.locator('#docCapture').is_enabled()
+  r=a.locator('#docCapture').bounding_box();view=a.evaluate('({w:innerWidth,h:innerHeight,y:scrollY})')
+  assert r['x']>=0 and r['y']>=0 and r['x']+r['width']<=view['w']+.5 and r['y']+r['height']<=view['h']+.5 and view['y']==0,(r,view)
+ for width,height in [(320,480),(280,340),(640,320),(360,250),(320,480)]:
+  a.set_viewport_size({'width':width,'height':height});a.wait_for_timeout(200);assert_shutter()
  # Overlay follows the page, never captures by itself.
  a.wait_for_function("()=>document.querySelector('#docOverlay').width===800")
  edge=a.locator('#docOverlay').evaluate("c=>c.toDataURL()");a.evaluate('offset=35')
  a.wait_for_function("(edge)=>document.querySelector('#docOverlay').toDataURL()!==edge",arg=edge)
  assert not a.locator('#docResult').is_visible()
- a.locator('#docCapture').click();a.wait_for_function("()=>!document.querySelector('#docSave').disabled")
+ a.locator('#docCapture').click();a.wait_for_function("()=>!document.querySelector('#docResult').hidden");
+ if a.locator('#docCorners').is_visible():a.locator('#docApply').click()
+ a.wait_for_function("()=>!document.querySelector('#docSave').disabled")
  assert a.locator('#docResult').is_visible() and a.evaluate("streams.every(s=>!s.active)")
  im=a.locator('#docImage');print('corrected size',im.evaluate('c=>[c.width,c.height]'))
  assert im.evaluate('c=>c.width < 750 && c.height < 600')
@@ -42,10 +50,12 @@ with sync_playwright() as p:
  a.locator('#docPdf').click();a.wait_for_function("()=>exports.some(x=>x.type==='application/pdf')",timeout=15000)
  pdf=base64.b64decode(a.evaluate("exports.find(x=>x.type==='application/pdf').b"));assert pdf.startswith(b'%PDF-')
  # Blank/no-page fallback retains full frame; use manual corners.
- a.evaluate('blank=true');a.locator('#docRetake').click();a.wait_for_function("()=>document.querySelector('#docHint').textContent.includes('Find the full page')")
- a.locator('#docCapture').click();a.wait_for_function("()=>!document.querySelector('#docSave').disabled")
+ a.evaluate('blank=true');a.locator('#docRetake').click();a.wait_for_function("()=>document.querySelector('#docHint').textContent.includes('manual crop')")
+ a.locator('#docCapture').click();a.wait_for_function("()=>!document.querySelector('#docResult').hidden")
+ assert a.locator('#docCorners').is_visible() and a.locator('#docReset').is_visible()
  assert a.locator('#answer').inner_text()=='No clear page detected'
  assert im.evaluate('c=>c.width>=798 && c.height>=638')
+ a.locator('#docReset').click();a.wait_for_function("()=>!document.querySelector('#docSave').disabled")
  # Actual foreground teardown and re-entry.
  a.locator('#docRetake').click();a.wait_for_function("()=>document.querySelector('#docVideo')?.srcObject?.active===true")
  a.evaluate('setToolForeground(false)');a.wait_for_function("()=>streams.every(s=>!s.active)")
@@ -55,5 +65,5 @@ with sync_playwright() as p:
  a.locator('#cameraStart').click();a.wait_for_function("()=>document.querySelector('#docVideo')?.srcObject?.active===true")
  a.evaluate('home()');a.wait_for_function("()=>streams.every(s=>!s.active)")
  assert not errors,errors
- print('PASS search/tile, authorized live camera, moving edge overlay, explicit capture, correction + color/gray, drag corner, rotate, JPG/PDF export, fallback, permission deny/retry, background/exit cleanup')
+ print('PASS shutter wholly visible at five viewport sizes before click, including portrait/landscape and reduced keyboard-like viewport; search/tile, authorized live camera, moving edge overlay, explicit capture, correction + color/gray, drag corner, rotate, JPG/PDF export, fallback, permission deny/retry, background/exit cleanup')
  b.close()

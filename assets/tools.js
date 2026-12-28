@@ -127,7 +127,7 @@ if(typeof module!=='undefined')module.exports={tools,convert}
 
 const more=(category,names)=>group(category,Object.fromEntries(names.split('|').map(n=>[n,{}])))
 group('Live',{'Heart rate':21,'Room temperature':13,'Humidity':12,'Step counter':19,'G force':101,'Vibration meter':110,'Pendulum':109,'Metal detector':102,'Protractor':209})
-more('Outdoors','GPS speedometer|My location|Path tracker|GPS camera|Height estimate|Distance estimate')
+more('Outdoors','GPS speedometer|My location|Path tracker|GPS camera|Height estimate|Distance estimate|Horizontal length')
 more('Camera','Magnifier|Mirror|Night camera|Colour detector|QR scanner|Text scanner|ASCII camera|Camera scanner|Motion capture|Stop motion|Photo editor|QR generator')
 more('Sound','Sound meter|Instrument tuner|Voice recorder|Microphone|Tone generator|Metronome|Music player|Audio editor|Text to speech|Speech to text')
 more('Daily','Calculator|Stopwatch|Countdown timer|Notes|Checklist|Counter|Day counter|Random number|Morse code|Paint|Scribble pad|Reminder|BMI|RPM meter')

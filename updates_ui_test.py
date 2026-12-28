@@ -9,7 +9,7 @@ assert {'android.permission.RECEIVE_BOOT_COMPLETED','android.permission.POST_NOT
 app=root.find('application');service=next(x for x in app.findall('service') if x.get(a+'name')=='.UpdateWatch')
 assert service.get(a+'permission')=='android.permission.BIND_JOB_SERVICE';assert service.get(a+'foregroundServiceType') is None
 assert next(x for x in app.findall('activity') if x.get(a+'name')=='.UpdatesActivity').get(a+'exported')=='false'
-assert len(app.findall('activity-alias'))==187
+assert len(app.findall('activity-alias'))==188
 watch=Path('UpdateWatch.java').read_text();main=Path('Main.java').read_text()
 assert '.setPersisted(true)' in watch and '.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)' in watch and '.setRequiresBatteryNotLow(true)' in watch and '.setPeriodic(PERIOD' in watch and 'TimeUnit.HOURS.toMillis(24)' in watch
 assert 'getPendingJob(JOB)!=null' in watch and 's.cancel(JOB)' in watch and 'FLAG_IMMUTABLE' in watch
@@ -24,4 +24,4 @@ with sync_playwright() as p:
  assert page.evaluate('opened===1') and set(requests)==before and not errors
  assert page.get_by_role('button',name='More apps by Tebza',exact=True).is_visible()
  b.close()
-print('Menu and explicit bridge call passed; 187 shortcuts, persisted OS job and permission contracts verified')
+print('Menu and explicit bridge call passed; 188 shortcuts, persisted OS job and permission contracts verified')

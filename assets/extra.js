@@ -19,6 +19,7 @@ function positionUpdate(lat,lon,accuracy,speed,alt){
 function extra(t){
  let id=t.id,act=(op,arg='')=>N.action(op,arg)
  notice('Ready')
+ if(id==='horizontal_length')return horizontalTool()
  if(t.category==='Camera')return cameraTool(id)
  if(t.category==='Connect')return connectTool(id)
  if(t.category==='Sound'&&!id.includes('speech'))return soundTool(id)

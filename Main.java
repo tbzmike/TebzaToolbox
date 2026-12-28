@@ -109,7 +109,7 @@ public class Main extends Activity implements SensorEventListener {
   }
   if(code==26&&result==RESULT_OK&&data!=null){java.util.List<String> r=data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);if(r!=null&&!r.isEmpty())note(r.get(0));}
  }
- static boolean videoAllowed(String id){return java.util.Arrays.asList("magnifier","mirror","night_camera","colour_detector","qr_scanner","text_scanner","ascii_camera","camera_scanner","motion_capture","stop_motion","gps_camera","ip_camera","device_control").contains(id);}
+ static boolean videoAllowed(String id){return java.util.Arrays.asList("magnifier","mirror","night_camera","colour_detector","qr_scanner","text_scanner","ascii_camera","camera_scanner","motion_capture","stop_motion","gps_camera","ip_camera","device_control","horizontal_length").contains(id);}
  static boolean audioAllowed(String id){return java.util.Arrays.asList("sound_meter","instrument_tuner","microphone","voice_recorder","walkie_talkie","wifi_call").contains(id);}
  public void onRequestPermissionsResult(int code,String[] p,int[] g){
   super.onRequestPermissionsResult(code,p,g);
@@ -206,7 +206,7 @@ public class Main extends Activity implements SensorEventListener {
   @JavascriptInterface public void exportFile(String name,String mime,String b64){long token=toolGeneration;if(!active||toolId.isEmpty()||b64==null||b64.length()>32000000)return;byte[] bytes;try{bytes=android.util.Base64.decode(b64,0);}catch(Exception e){return;}runOnUiThread(()->{if(!active||token!=toolGeneration||output!=null||isFinishing())return;output=bytes;try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),25);}catch(Exception e){output=null;note("No file picker available");}});}
 
 
-  @JavascriptInterface public void read(int n){long token=toolGeneration;runOnUiThread(()->{if(token!=toolGeneration)return;stop();mode=n;sensorAsk=n>0;if(active)start(true);});}
+  @JavascriptInterface public void read(int n){long token=toolGeneration;runOnUiThread(()->{if(token!=toolGeneration||(n==309&&!"horizontal_length".equals(toolId)))return;stop();mode=n;sensorAsk=n>0;if(active)start(true);});}
   @JavascriptInterface public void copy(String t){runOnUiThread(()->{getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Toolbox",t));if(Build.VERSION.SDK_INT<33)Toast.makeText(Main.this,"Copied",0).show();});}
   ComponentName alias(String id){return new ComponentName(Main.this,getPackageName()+".tool."+id);}
   @JavascriptInterface public boolean enabled(String id){return getPackageManager().getComponentEnabledSetting(alias(id))==1;}
@@ -236,13 +236,14 @@ public class Main extends Activity implements SensorEventListener {
   if(mode==19&&Build.VERSION.SDK_INT>=29&&checkSelfPermission("android.permission.ACTIVITY_RECOGNITION")!=0){if((sensorAsk||explicit)&&requestForTool(23,new String[]{"android.permission.ACTIVITY_RECOGNITION"}))sensorAsk=false;return;}
   sensorAsk=false;sm.unregisterListener(this);Sensor s=sm.getDefaultSensor(mode==209?9:mode%100);
   if(mode==11&&s==null)s=sm.getDefaultSensor(20);
-  if(s==null&&(mode==9||mode==109||mode==209))s=sm.getDefaultSensor(1);
-  if(s==null||!sm.registerListener(this,s,90000))note("This sensor is unavailable on your phone.");
+  if(s==null&&(mode==9||mode==109||mode==209||mode==309))s=sm.getDefaultSensor(1);
+  if(s==null||!sm.registerListener(this,s,90000)){if(mode==309)js("if(window.horizontalUnavailable)window.horizontalUnavailable()");else note("This sensor is unavailable on your phone.");}
  }
  public void onAccuracyChanged(Sensor s,int a){}
  public void onSensorChanged(SensorEvent e){
   if(!active||mode<=0)return;int type=e.sensor.getType();if(type!=mode%100&&!(mode==11&&type==20)&&!(mode%100==9&&type==1))return;
   float[] v=e.values;double x=v[0],y=v.length>1?v[1]:0,z=v.length>2?v[2]:0;
+  if(mode==309){if("horizontal_length".equals(toolId)&&Double.isFinite(x)&&Double.isFinite(y)&&Double.isFinite(z))js("if(window.horizontalSample)window.horizontalSample("+x+","+y+","+z+")");return;}
   int rot=getWindowManager().getDefaultDisplay().getRotation();
   if(mode==11){
    float[] r=new float[9],o=new float[9],a=new float[3];SensorManager.getRotationMatrixFromVector(r,v);

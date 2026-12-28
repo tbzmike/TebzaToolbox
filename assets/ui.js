@@ -27,7 +27,7 @@ function render(){
  const updates=document.createElement('button');updates.id='updates';updates.textContent='Check for updates';updates.onclick=()=>N.openUpdates?.();div.append(updates)
  nav.after(div)}
  let list=filter==='Recent'?recent.map(id=>tools.find(t=>t.id===id)).filter(Boolean):tools.filter(t=>filter==='All'||t.category===filter||filter==='★ Saved'&&fav.includes(t.id))
- const synonyms={camera_scanner:'document scanner page scan paper pdf auto crop perspective',compass:'direction north',magnetic_field:'metal detector magnetometer',light_meter:'lux',spirit_level:'bubble',flashlight:'torch',air_pressure:'barometer',ruler:'measure mm',steel_sheet_mass:'weight',speed:'mph kph',statistics:'mean median average',relative_altitude:'altimeter'}
+ const synonyms={horizontal_length:'camera distance forward ground horizontal length measure',camera_scanner:'document scanner page scan paper pdf auto crop perspective',compass:'direction north',magnetic_field:'metal detector magnetometer',light_meter:'lux',spirit_level:'bubble',flashlight:'torch',air_pressure:'barometer',ruler:'measure mm',steel_sheet_mass:'weight',speed:'mph kph',statistics:'mean median average',relative_altitude:'altimeter'}
  list=list.filter(t=>q.trim().toLowerCase().split(/\s+/).every(word=>[t.name,t.category,synonyms[t.id],typeof t.definition==='string'?t.definition:''].join(' ').toLowerCase().includes(word)))
  $('results').innerHTML=(filter==='Recent'?['Recent']:cats).map(k=>{
  let items=list.filter(t=>k==='Recent'||t.category===k)

@@ -27,4 +27,4 @@ with zipfile.ZipFile(apk) as z:
   assert png.startswith(b'\x89PNG')
   art.add(hashlib.sha256(png).digest());seen.add(i);names.add(' '.join(catalog[i].lower().split()));urls.add(attr('data'))
  print('IDs, names, icons, routes:',len(seen),len(names),len(art),len(urls))
- assert seen==catalog.keys() and len(names)==len(art)==len(urls)==187
+ assert seen==catalog.keys() and len(names)==len(art)==len(urls)==188

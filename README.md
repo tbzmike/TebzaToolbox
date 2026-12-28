@@ -1,6 +1,6 @@
 # Tebza Toolbox
 
-An Android toolbox with 187 searchable entries for everyday tasks, measurements, camera work and calculations. Save favourites, use light or dark mode, and open individual tools directly from EdgeSwitch.
+An Android toolbox with 188 searchable entries for everyday tasks, measurements, camera work and calculations. Save favourites, use light or dark mode, and open individual tools directly from EdgeSwitch.
 
 **[Download the signed APK](https://github.com/tbzmike/TebzaToolbox/releases/latest)** · [All tools and launch links](tools.tsv) · [Release history](https://github.com/tbzmike/TebzaToolbox/releases)
 
@@ -35,7 +35,7 @@ Favourites, recent IDs, ruler calibration, theme, notes, lists and office drafts
 - Browser testing used simulated hardware and two local peers with loopback enabled. It does not validate physical phones, actual WiFi, OEM permissions, device sensors, or every function. Run verify.py with CHROME pointing to Chromium for the local tests. The source includes prebuilt local assets, icons and notices. Build scripts do not need npm dependencies.
 ## Launching tools
 
-All 187 tools declare names, individual drawable icons and explicit VIEW intents in the main launcher shortcut XML. EdgeSwitch 1.0.91 reads that file directly. Use Refresh app shortcuts in EdgeSwitch after installing. The phone launcher may display only a subset in its long-press menu. Add launcher icon is optional. No launcher aliases need to be enabled for search. Run python3 verify_shortcuts.py after building to validate compiled resources. tools.tsv lists all direct links. Example command
+All 188 tools declare names, individual drawable icons and explicit VIEW intents in the main launcher shortcut XML. EdgeSwitch 1.0.91 reads that file directly. Use Refresh app shortcuts in EdgeSwitch after installing. The phone launcher may display only a subset in its long-press menu. Add launcher icon is optional. No launcher aliases need to be enabled for search. Run python3 verify_shortcuts.py after building to validate compiled resources. tools.tsv lists all direct links. Example command
 
     adb shell am start -a android.intent.action.VIEW -d tebzatools://open/steel_sheet_mass -p za.co.tebza.toolbox
 
@@ -64,3 +64,7 @@ The Camera scanner keeps the same shortcut and now tracks four document edges in
 
 ### 0.2.7: utility quality
 Calculator accepts typed expressions, keyboard Enter, percentage as division by 100, and 24 local history entries. Valid signed math, financial rates and slope, zero-denominator rejection, word count and date defaults are improved. Stopwatch/countdown use monotonic time, show the selected duration on reset, pause when backgrounded and release idle timers; laps display split and elapsed. GPS route segments do not connect through paused/background periods and inaccurate fixes do not add distance. CSV includes segment and accuracy; the 20,000 point cap is explicit. Traffic rate counters reset gracefully instead of showing negative speed. Audio/file async exports are guarded against leaving the active tool, trim closes its own audio context, playback pauses in background. All existing shortcut IDs retained.
+
+### 0.2.8: scanner correction and Horizontal length
+Fixed the shutter being pushed below the screen by portrait camera frames. The scanner fits the visible viewport and keeps Capture in its bottom control bar, uses an all-edge confidence check and higher-resolution camera pixels (up to 12 MP/4000px), and offers immediate four-corner review if detection is uncertain. Enhanced colour, Original, Gray and B&W, image and PDF exports remain local. A new separate Horizontal length entry uses the rear camera centre crosshair, actual gravity/accelerometer angle and a user-measured camera height to estimate distance to a ground point ahead on level ground; results are estimates, not arbitrary AR measurements. Both camera/sensor tools release resources on exit/background.
+See ALL_TOOLS_PARITY.md for actual missing and partial specialist features, not just names.

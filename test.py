@@ -27,7 +27,7 @@ with sync_playwright() as p:
  home();return [tools.length,fails]
 }""")
  print(result)
- assert result==[187,[]]
+ assert result==[188,[]]
  page.fill('#query','metal detector')
  page.locator('[data-id="magnetic_field"]').click()
  page.click('#save');page.click('#back')

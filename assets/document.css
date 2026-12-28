@@ -1,9 +1,32 @@
-#body .docPreview{position:relative;aspect-ratio:4/3;width:min(100%,640px);margin:0 auto;background:#0a1119;overflow:hidden;border-radius:16px}
-#body .docPreview[hidden],#body #docResult[hidden],#body #docCorners[hidden],#body #docActions button[hidden],#body #docResult label[hidden]{display:none}
-#body .docPreview video,#body .docPreview canvas{display:block;width:100%;height:100%;max-height:none;max-width:none;object-fit:fill;border-radius:0;background:transparent;padding:0;margin:0}
+/* Dedicated scanner viewport: the shutter is part of the non-scrolling bottom
+   control bar, NOT beneath a width-driven portrait camera canvas. */
+#app[data-tool="camera_scanner"]{height:100vh;height:var(--scannerH,100dvh);max-height:var(--scannerH,100dvh);max-width:none;width:100%;padding:6px 8px 8px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+#app[data-tool="camera_scanner"] .toolTop{flex:0 0 44px;margin:0}
+#app[data-tool="camera_scanner"] .toolTop h1{font-size:19px;margin:0}
+#app[data-tool="camera_scanner"]>.hint,#app[data-tool="camera_scanner"]>section,#app[data-tool="camera_scanner"]>section+.row,#app[data-tool="camera_scanner"]>footer,#app[data-tool="camera_scanner"]>details{display:none}
+#app[data-tool="camera_scanner"] #body{min-height:0;flex:1 1 0;display:flex;flex-direction:column;gap:5px;overflow:hidden}
+#body .docPreview{position:relative;display:flex;justify-content:center;align-items:center;width:100%;min-height:0;flex:1 1 0;margin:0 auto;background:#0b1218;overflow:hidden;border-radius:12px}
+#body #docResult{min-height:0;flex:1 1 0;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+#body .docSurface{position:relative;flex:0 0 auto;width:100%;height:100%;overflow:hidden}
+#body .docPreview[hidden],#body #docResult[hidden],#body #docCorners[hidden],#body #docActions button[hidden],#body #docResult label[hidden]{display:none!important}
+#body .docSurface video,#body .docSurface canvas{display:block;width:100%;height:100%;max-height:none;max-width:none;object-fit:fill;border-radius:0;background:transparent;padding:0;margin:0}
 #body #docOverlay,#body #docCorners{position:absolute;inset:0;pointer-events:none}
 #body #docCorners{pointer-events:auto;touch-action:none;cursor:grab}
-#body #docCapture{background:var(--pop);color:var(--inv);font-weight:700}
-#body #docHint{font-size:13px;min-height:2.5em}
-#body #docActions{display:flex;flex-wrap:wrap}
-#body #docActions button{flex:1 1 130px}
+#body #docFilterLabel{flex:0 0 auto;display:flex;gap:8px;align-items:center;font-size:12px;padding:0 2px}
+#body #docFilter{margin:0;min-height:34px;padding:6px 8px;flex:1}
+#body #docHint{font-size:12px;line-height:1.3;min-height:0;margin:0 3px;flex:0 0 auto;max-height:2.6em;overflow:hidden}
+#app[data-tool="camera_scanner"] #docActions{flex:0 0 auto;display:flex;flex-wrap:nowrap;gap:6px;min-height:54px;margin:0;background:var(--bg);padding:0 0 2px}
+#app[data-tool="camera_scanner"] #docActions button{flex:0 1 auto;min-width:64px;min-height:48px;padding:8px;font-size:13px;margin:0;border-radius:12px;white-space:normal}
+#app[data-tool="camera_scanner"] #docActions #docCapture{background:#087d61;color:white;border:2px solid #2cf5bf;font-size:17px;font-weight:750;flex:1 1 auto;min-height:52px;box-shadow:0 2px 8px #0003}
+#app[data-tool="camera_scanner"] #docActions #docCapture:disabled{opacity:.64}
+#app[data-tool="camera_scanner"] #docActions.reviewing{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#app[data-tool="camera_scanner"] #docActions.reviewing button{min-width:0;min-height:42px;font-size:12px}
+#app[data-tool="camera_scanner"] #docActions #docApply,#app[data-tool="camera_scanner"] #docActions #docPdf{background:#087d61;color:white;font-weight:700}
+@media(max-height:400px) and (orientation:landscape){
+ #app[data-tool="camera_scanner"]{padding:3px 5px 5px;gap:2px}
+ #app[data-tool="camera_scanner"] .toolTop{flex-basis:38px}
+ #app[data-tool="camera_scanner"] .toolTop button{height:38px;flex-basis:38px}
+ #app[data-tool="camera_scanner"] #body{gap:3px}
+ #app[data-tool="camera_scanner"] #docActions.reviewing{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #app[data-tool="camera_scanner"] #docActions.reviewing button{min-height:36px;padding:5px}
+}
