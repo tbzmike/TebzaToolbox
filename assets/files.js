@@ -11,16 +11,7 @@ function filesTool(id){
  if(token===session&&toolForeground)writeFile(encrypt?f.name+'.tbx':f.name.replace(/\.tbx$/,''),'application/octet-stream',out)
  }
  button('Lock copy',()=>lock(true));button('Unlock copy',()=>lock(false));return}
- if(id==='pdf_editor'){
- html('<p>Select PDF files in merge order or extract a page range from one PDF. Maximum total 20 MB.</p><input id="docs" type="file" multiple accept="application/pdf"><input id="pages" placeholder="All pages or range e.g. 2-5">')
- button('Export PDF',async()=>{
- let token=session,files=Array.from($('docs').files),range=$('pages').value.trim();if(!window.PDFLib)await loadLib('pdf-lib.min');if(token!==session||!toolForeground)return;let pdf=await PDFLib.PDFDocument.create()
- if(!files.length||files.reduce((a,f)=>a+f.size,0)>20000000)throw Error('Check file size')
- for(let f of files){if(token!==session||!toolForeground)return;let doc=await PDFLib.PDFDocument.load(await f.arrayBuffer()),indices=doc.getPageIndices()
- if(range){if(files.length!==1||!/^\d+(?:-\d+)?$/.test(range))throw Error('Choose one PDF and enter a single page or page range, e.g. 2-5');let [a,b=a]=range.split('-').map(Number);if(!(Number.isInteger(a)&&Number.isInteger(b)&&a>=1&&b>=a&&b<=indices.length))throw Error('Check page range');indices=indices.slice(a-1,b)}
- for(let p of await pdf.copyPages(doc,indices))pdf.addPage(p)}
- let bytes=await pdf.save();if(token===session&&toolForeground)writeFile('pages.pdf','application/pdf',new Blob([bytes]))
- });return}
+ if(id==='pdf_editor')return pdfWorkbench()
  let sheet=id==='spreadsheet',slides=id==='slides',ext=sheet?'ods':slides?'odp':'odt',kind=sheet?'spreadsheet':slides?'presentation':'text'
  html('<p>'+(sheet?'One row per line. Separate cells with tabs.':slides?'Separate slides with a blank line.':'Write or edit paragraphs.')+' Exports OpenDocument '+ext.toUpperCase()+'. Import plain text only.</p><input type="file" id="load"><textarea id="document" maxlength="150000"></textarea>')
  let e=$('document');e.value=localStorage[id]||'';e.oninput=()=>{localStorage[id]=e.value;notice('Draft saved')};$('load').onchange=async()=>{let token=session,f=$('load').files[0];if(f&&f.size<150000&&(/text|csv/.test(f.type)||/\.(txt|csv|tsv|md)$/i.test(f.name))){let contents=await f.text();if(token!==session||!toolForeground)return;e.value=contents;e.oninput()}else notice('Choose a text file below 150 KB')}

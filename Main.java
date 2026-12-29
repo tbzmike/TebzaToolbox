@@ -83,7 +83,14 @@ public class Main extends Activity implements SensorEventListener {
    public void onPermissionRequestCanceled(PermissionRequest p){if(p==pending)pending=null;}
    public boolean onShowFileChooser(WebView view,ValueCallback<android.net.Uri[]> cb,FileChooserParams f){
     if(picker!=null)picker.onReceiveValue(null);picker=cb;
-    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,f.getMode()==1);
+    // Respect the active utility's file type while retaining a general picker
+    // for untyped imports. Never invoke a third-party handler for a file path.
+    java.util.ArrayList<String> mimeTypes=new java.util.ArrayList<>();
+    for(String raw:f.getAcceptTypes()==null?new String[0]:f.getAcceptTypes())if(raw!=null)for(String m:raw.split(",")){
+     m=m.trim();if(m.matches("[A-Za-z0-9.+-]+/([A-Za-z0-9.+-]+|\\*)")&&!mimeTypes.contains(m))mimeTypes.add(m);
+    }
+    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mimeTypes.size()==1?mimeTypes.get(0):"*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,f.getMode()==1);
+    if(mimeTypes.size()>1)i.putExtra(Intent.EXTRA_MIME_TYPES,mimeTypes.toArray(new String[0]));
     try{startActivityForResult(i,24);}catch(Exception e){picker=null;cb.onReceiveValue(null);}return true;
    }
   });

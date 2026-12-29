@@ -18,3 +18,7 @@ Sources: the developer’s current Google Play description (https://play.google.
 | Health | Dedicated heart-rate sensor, actual step count, BMI. | Estimated walked distance/calories, optical pulse measurement requires separately validated hardware/software and clear non-medical caveats. |
 
 Prioritized follow-ons: (1) proper multi-page scanner and gallery import plus visual PDF annotation; (2) real billing/invoice and barcode tools; (3) actual office format editing/import/export; (4) active network speed test and Bluetooth signal; (5) GPS trip distance/history with opt-in foreground recording; (6) photo/audio editors and practical peer pairing improvements. All must be independently usable and tested, not aliases. Physical accuracy cannot be certified from simulated or emulator inputs.
+
+
+## 0.2.9 follow-up
+Implemented a bounded local batch document scanner with gallery imports; non-destructive touch photo crop and image adjustment; PDF page order, deletion, rotation and text stamps/page numbering; stereo/mono audio trim, fades, gain and peak normalization; and foreground speedometer trip statistics. Office OOXML editing, real barcode support, billing, active network tests, Bluetooth RSSI and richer peer pairing still require separate work. No complete parity claim.
