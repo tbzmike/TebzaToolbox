@@ -11,8 +11,25 @@ function positionUpdate(lat,lon,accuracy,speed,alt){
    if(d>Math.max(3,accuracy/2)){live.distance+=d;live.path.push([lat,lon,live.segment,accuracy]);lastGPS={lat,lon};pathPlot()}
   }
   if(live.path.length>=20000){live.gpsWanted=false;lastGPS=null;N.action('gps_stop','');$('gpsStart').disabled=true;$('gpsStop').disabled=true;notice('Track full','Export the '+live.path.length+' points or Reset track to begin again.');return}
+ }else if(id==='gps_speedometer'){
+  let now=performance.now(),reliable=accuracy<=30&&Number.isFinite(speed)&&speed>=0&&speed<=400
+  if(reliable){
+   live.peak=Math.max(live.peak,speed)
+   if(a&&a.time!=null){let dt=(now-a.time)/1000
+    if(dt>0&&dt<=15){live.tripSeconds+=dt
+     if(speed>=2&&a.speed>=2){live.movingSeconds+=dt;live.distance+=(a.speed+speed)*dt/7.2}
+    }
+   }
+   lastGPS={lat,lon,time:now,speed};live.speed=speed
+  }else {lastGPS=null;live.speed=null}
+  const mph=$('speedUnits').value==='mph',factor=mph?.621371:1,unit=mph?'mph':'km/h',dunit=mph?'mi':'km'
+  dial($('viz'),live.speed==null?0:live.speed/160,live.speed==null?'—':Math.round(live.speed*factor)+' '+unit,'Current speed')
+  $('tripDistance').textContent=(live.distance/1000*factor).toFixed(3)+' '+dunit
+  $('tripPeak').textContent=(live.peak*factor).toFixed(1)+' '+unit
+  $('tripAverage').textContent=(live.movingSeconds?live.distance/live.movingSeconds*3.6*factor:0).toFixed(1)+' '+unit
+  $('tripTime').textContent=clockLabel(live.tripSeconds*1000).slice(0,8)
+  $('gpsStart').hidden=true;return notice(live.speed==null?'Waiting for reliable speed':(live.speed*factor).toFixed(1)+' '+unit,point+' · ±'+Math.round(accuracy)+' m · Trip distance estimated only from reliable speed fixes while this tool is visible.')
  }else lastGPS={lat,lon}
- if(id==='gps_speedometer')dial($('viz'),speed==null?0:speed/160,speed===null?'—':Math.round(speed)+' km/h','Current speed')
  if($('gpsStart'))$('gpsStart').hidden=true
  notice(id==='gps_speedometer'?(speed==null?'Waiting for speed':speed.toFixed(1)+' km/h'):id==='path_tracker'?live.distance.toFixed(0)+' m':point,point+'   ±'+Math.round(accuracy)+' m'+(alt!=null?'\nAltitude '+alt.toFixed(1)+' m':'')+(id==='path_tracker'?' · Segment '+live.segment:''))
 }
@@ -45,8 +62,15 @@ function extra(t){
  lastGPS=null;live.distance=0;live.path=[];live.gpsWanted=true;live.segment=0
  if(id==='gps_camera')cameraTool(id)
  let gpsStart=button('Start / retry GPS',()=>{if(!live.gpsWanted)lastGPS=null;live.gpsWanted=true;gpsStop.disabled=false;act('gps')});gpsStart.id='gpsStart'
- let gpsStop=button('Stop GPS',()=>{live.gpsWanted=false;lastGPS=null;act('gps_stop');gpsStart.hidden=false;gpsStop.disabled=true;notice(id==='path_tracker'?live.distance.toFixed(0)+' m':'GPS stopped',id==='path_tracker'?'Track paused. Resume to begin a new segment.':'Tap Start / retry GPS to resume.')});gpsStop.id='gpsStop'
- startOnEntry(()=>{if(live.gpsWanted&&toolForeground)act('gps')});onLive(()=>{lastGPS=null},()=>{if(live.gpsWanted){gpsStart.hidden=false;notice(id==='path_tracker'?live.distance.toFixed(0)+' m':'Waiting for GPS','Waiting for a fresh location fix.')}})
+ let gpsStop=button('Stop GPS',()=>{live.gpsWanted=false;lastGPS=null;if(id==='gps_speedometer'){live.speed=null;dial($('viz'),0,'—','GPS stopped')}act('gps_stop');gpsStart.hidden=false;gpsStop.disabled=true;notice(id==='path_tracker'?live.distance.toFixed(0)+' m':'GPS stopped',id==='path_tracker'?'Track paused. Resume to begin a new segment.':'Tap Start / retry GPS to resume.')});gpsStop.id='gpsStop'
+ startOnEntry(()=>{if(live.gpsWanted&&toolForeground)act('gps')});onLive(()=>{lastGPS=null;if(id==='gps_speedometer'){live.speed=null;dial($('viz'),0,'—','GPS paused')}},()=>{if(live.gpsWanted){gpsStart.hidden=false;notice(id==='path_tracker'?live.distance.toFixed(0)+' m':'Waiting for GPS','Waiting for a fresh location fix.')}})
+ if(id==='gps_speedometer'){
+  live.peak=live.tripSeconds=live.movingSeconds=0;live.speed=null
+  $('body').insertAdjacentHTML('beforeend','<label>Speed units<select id="speedUnits"><option value="kmh">km/h · km</option><option value="mph">mph · miles</option></select></label><div class="tripStats"><div>Trip distance<strong id="tripDistance">0.000 km</strong></div><div>Peak speed<strong id="tripPeak">0.0 km/h</strong></div><div>Moving average<strong id="tripAverage">0.0 km/h</strong></div><div>Tracked time<strong id="tripTime">00:00:00</strong></div></div><p>Trip readings pause in the background. They are estimates, not certified vehicle instruments.</p>')
+  $('speedUnits').onchange=()=>{let mph=$('speedUnits').value==='mph',f=mph?.621371:1,u=mph?'mph':'km/h';$('tripDistance').textContent=(live.distance/1000*f).toFixed(3)+(mph?' mi':' km');$('tripPeak').textContent=(live.peak*f).toFixed(1)+' '+u;$('tripAverage').textContent=(live.movingSeconds?live.distance/live.movingSeconds*3.6*f:0).toFixed(1)+' '+u;if(live.speed!=null&&lastGPS){dial($('viz'),live.speed/160,Math.round(live.speed*f)+' '+u,'Current speed');notice((live.speed*f).toFixed(1)+' '+u,'Trip readings are estimates.')}}
+  button('Reset trip',()=>{live.distance=live.peak=live.tripSeconds=live.movingSeconds=0;live.speed=null;lastGPS=null;$('speedUnits').onchange();$('tripTime').textContent='00:00:00';dial($('viz'),0,'—','Waiting for a fresh fix');notice('Trip reset')})
+  button('Export trip summary',()=>{writeFile('trip.csv','text/csv',new Blob(['distance_m,peak_kmh,moving_seconds,tracked_seconds,moving_average_kmh\n'+[live.distance,live.peak,live.movingSeconds,live.tripSeconds,live.movingSeconds?live.distance/live.movingSeconds*3.6:0].join(',')]))})
+ }
  if(id==='path_tracker'){
   button('Reset track',()=>{if(live.path.length&&!confirm('Clear the current in-memory track? Export it first if needed.'))return;live.distance=0;live.path=[];live.segment=0;lastGPS=null;gpsStart.disabled=false;gpsStart.hidden=false;dial($('viz'),0,'','Waiting for a route');notice('0 m','Fresh track; GPS resumes on Start if stopped.')})
   button('Export CSV',()=>{if(!live.path.length)throw Error('No track points yet');writeFile('track.csv','text/csv',new Blob(['latitude,longitude,segment,accuracy_m\n'+live.path.join('\n')]))})

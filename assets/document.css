@@ -30,3 +30,12 @@
  #app[data-tool="camera_scanner"] #docActions.reviewing{grid-template-columns:repeat(5,minmax(0,1fr))}
  #app[data-tool="camera_scanner"] #docActions.reviewing button{min-height:36px;padding:5px}
 }
+#app[data-tool="camera_scanner"] #docBatch{flex:0 0 auto;margin:0;gap:6px}
+#docBatch button{min-height:34px;padding:6px 9px;font-size:12px}
+#docBatch input[hidden],#docPageList[hidden]{display:none!important}
+#docPageList{flex:0 1 auto;max-height:108px;overflow:auto;background:var(--card);border-radius:8px;font-size:12px;padding:4px}
+.docPageRow{display:flex;align-items:center;gap:4px;padding:2px}
+.docPageRow span{flex:1}.docPageRow button{font-size:12px;min-height:32px;padding:4px 7px}
+#app[data-tool="camera_scanner"] #docActions.hasBatch:not(.reviewing){flex-wrap:wrap}
+#app[data-tool="camera_scanner"] #docActions.hasBatch:not(.reviewing) #docPdf{flex:1}
+@media(max-height:300px){#app[data-tool="camera_scanner"] #docBatch button{min-height:28px;padding:4px}#docPageList{max-height:50px}#app[data-tool="camera_scanner"] #docActions.reviewing button{min-height:32px;padding:4px}}

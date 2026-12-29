@@ -7,6 +7,7 @@ async function media(spec,owned=false){
 }
 function cameraTool(id){
  if(id==='camera_scanner')return documentTool()
+ if(id==='photo_editor')return photoEditor()
  if(id==='qr_generator'){
  html('<textarea id="qrtext" placeholder="Text or URL"></textarea><div id="qr"></div>')
  button('Create QR',async()=>{if(!window.qrcode)await loadLib('qrcode');qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];let qr=qrcode(0,'M');qr.addData($('qrtext').value);qr.make();$('qr').innerHTML=qr.createImgTag(6,24);notice('QR ready')})

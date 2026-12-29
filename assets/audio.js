@@ -14,22 +14,31 @@ function soundTool(id){
  $('body').insertAdjacentHTML('afterbegin','<input id="song" type="file" accept="audio/*">')
  $('song').onchange=()=>play($('song').files[0])
  if(id==='audio_editor'){
- $('body').insertAdjacentHTML('beforeend','<label>Start seconds<input type="number" id="a" value="0"></label><label>End seconds<input type="number" id="b" value="10"></label>')
- button('Export mono WAV',async b=>{if(b.disabled)return;
- let token=session,file=$('song').files[0];if(!file||file.size>16000000)throw Error('Select an audio file below 16 MB');let from=+$('a').value,to=+$('b').value,ac=new AudioContext();b.disabled=true;try{
- let buf=await ac.decodeAudioData(await file.arrayBuffer()),rate=buf.sampleRate,start=Math.max(0,Math.floor(from*rate)),end=Math.min(buf.length,Math.floor(to*rate)),n=end-start
+ $('body').insertAdjacentHTML('beforeend','<label>Start seconds<input type="number" id="a" min="0" step=".01" value="0"></label><label>End seconds<input type="number" id="b" min="0" step=".01" value="10"></label><label>Gain (dB)<input type="number" id="audioGain" min="-30" max="12" step="1" value="0"></label><div class="row"><label>Fade in (s)<input type="number" id="audioFadeIn" min="0" step=".1" value="0"></label><label>Fade out (s)<input type="number" id="audioFadeOut" min="0" step=".1" value="0"></label></div><label><input type="checkbox" id="audioNormalize"> Normalize peak to −1 dB before gain</label><p id="audioDuration">Choose an audio file.</p>')
+ let autoDuration=true;$('b').oninput=()=>autoDuration=false;$('song').onchange=()=>{autoDuration=true;play($('song').files[0])};audio.onloadedmetadata=()=>{if(Number.isFinite(audio.duration)){if(autoDuration)$('b').value=audio.duration.toFixed(3);$('audioDuration').textContent='Duration · '+audio.duration.toFixed(2)+' seconds'}}
+ let processing=false
+ async function convert(stereo,preview){
+ if(processing)return
+ let token=session,file=$('song').files[0];if(!file||file.size>16000000)throw Error('Select an audio file below 16 MB');if(audio.duration>600)throw Error('Choose audio up to ten minutes for mobile memory safety')
+ let from=$('a').valueAsNumber,to=$('b').valueAsNumber,db=$('audioGain').valueAsNumber,fi=$('audioFadeIn').valueAsNumber,fo=$('audioFadeOut').valueAsNumber,normalize=$('audioNormalize').checked
+ if(![from,to,db,fi,fo].every(Number.isFinite)||from<0||to<=from||db< -30||db>12||fi<0||fo<0)throw Error('Check trim, gain and fade values')
+ processing=true;let ac=new AudioContext();try{
+ let buf=await ac.decodeAudioData(await file.arrayBuffer()),rate=buf.sampleRate,start=Math.floor(from*rate),end=Math.min(buf.length,Math.floor(to*rate)),n=end-start,channels=stereo?Math.min(2,buf.numberOfChannels):1
  if(token!==session||!toolForeground)return
- if(!(n>0&&n<11000000))throw Error('Check trim times or shorten the clip')
- let raw=new ArrayBuffer(44+2*n),d=new DataView(raw)
+ if(!(n>0&&n*channels*2<=23000000))throw Error('Check trim times or shorten the clip (23 MB WAV limit)')
+ let raw=new ArrayBuffer(44+2*n*channels),d=new DataView(raw),left=buf.getChannelData(0),right=buf.getChannelData(buf.numberOfChannels>1?1:0),gain=Math.pow(10,db/20),peak=0
+ function sample(j,c){return channels===1?(left[j]+right[j])/2:c===0?left[j]:right[j]}
+ if(normalize){for(let i=start;i<end;i++)for(let c=0;c<channels;c++)peak=Math.max(peak,Math.abs(sample(i,c)));if(peak>0)gain*=Math.pow(10,-1/20)/peak}
  function str(i,s){for(let j=0;j<s.length;j++)d.setUint8(i+j,s.charCodeAt(j))}
  str(0,'RIFF');str(8,'WAVEfmt ');str(36,'data')
- for(let [i,v] of [[4,36+n*2],[16,16],[24,rate],[28,rate*2],[40,n*2]])d.setUint32(i,v,true)
- for(let [i,v] of [[20,1],[22,1],[32,2],[34,16]])d.setUint16(i,v,true)
- let left=buf.getChannelData(0),right=buf.getChannelData(buf.numberOfChannels-1)
- for(let i=0;i<n;i++)d.setInt16(44+i*2,32767*Math.max(-1,Math.min(1,(left[start+i]+right[start+i])/2)),true)
- if(token===session&&toolForeground)writeFile('trim.wav','audio/wav',new Blob([raw]))
- }finally{if(ac.state!=='closed')await ac.close().catch(()=>{});if(token===session)b.disabled=false}
- })
+ for(let [i,v] of [[4,36+n*2*channels],[16,16],[24,rate],[28,rate*2*channels],[40,n*2*channels]])d.setUint32(i,v,true)
+ for(let [i,v] of [[20,1],[22,channels],[32,2*channels],[34,16]])d.setUint16(i,v,true)
+ for(let i=0;i<n;i++){let fade=Math.min(1,fi?i/(fi*rate):1,fo?(n-1-i)/(fo*rate):1);for(let c=0;c<channels;c++){let x=Math.max(-1,Math.min(1,sample(start+i,c)*gain*fade));d.setInt16(44+2*(i*channels+c),Math.round(32767*x),true)}}
+ if(token===session&&toolForeground){let result=new Blob([raw],{type:'audio/wav'});if(preview){let old=audio.onloadedmetadata;audio.onloadedmetadata=null;play(result);audio.onloadedmetadata=()=>{audio.onloadedmetadata=old;if(token===session&&toolForeground)audio.play().catch(()=>{})};notice('Edited preview','Export to save your edited WAV.')}else{writeFile(stereo?'trim-stereo.wav':'trim.wav','audio/wav',result);notice('WAV ready',channels+' channel(s) · '+(n/rate).toFixed(2)+' s')}}
+ }finally{if(ac.state!=='closed')await ac.close().catch(()=>{});processing=false}
+ }
+ button('Preview edited clip',()=>convert(true,true));button('Export mono WAV',()=>convert(false,false));button('Export stereo WAV',()=>convert(true,false))
+
  }return}
  if(id!=='voice_recorder')audio.hidden=true
  if(id==='tone_generator'||id==='metronome'){

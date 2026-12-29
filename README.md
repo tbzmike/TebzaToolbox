@@ -30,8 +30,8 @@ Favourites, recent IDs, ruler calibration, theme, notes, lists and office drafts
 
 - Sensor inventory lists the phone's reported hardware. A dedicated heart sensor, humidity sensor, barometer, room thermometer and IR emitter are uncommon. No battery temperature substitution. The camera night tool boosts image brightness. Sound readings use dBFS. Steps start with the first sensor reading. Angles and tap-based RPM need user input. GPS can require an outdoor fix.
 - Network speed is live traffic. Bluetooth is paired Classic SPP. IR offers basic Samsung TV commands and manual codes. Device control requires torch support. Paired tools support two users. Transfers are capped at 20 MB. Group playback is approximate.
-- Camera scanning saves a single page. Text recognition is English only. Stop motion previews up to 100 frames. Photo controls cover zoom, rotation, exposure simulation and monochrome. Audio trimming exports mono WAV. Countdown is foreground only.
-- Documents, slides and sheets are basic text drafts with OpenDocument export, not full Microsoft Office editors. PDF tools extract pages and merge files. The file locker creates a separate encrypted copy. Keep originals until you verify recovery.
+- Camera scanning supports multiple queued pages and gallery imports. Text recognition is English only. Stop motion previews up to 100 frames. Photo editing supports crop, rotation, flip, brightness, contrast, saturation and JPEG/PNG export. Audio editing supports mono/stereo WAV, trim, gain and fades. Countdown is foreground only.
+- Documents, slides and sheets are basic text drafts with OpenDocument export, not full Microsoft Office editors. PDF tools extract, merge, reorder, rotate and stamp pages. The file locker creates a separate encrypted copy. Keep originals until you verify recovery.
 - Browser testing used simulated hardware and two local peers with loopback enabled. It does not validate physical phones, actual WiFi, OEM permissions, device sensors, or every function. Run verify.py with CHROME pointing to Chromium for the local tests. The source includes prebuilt local assets, icons and notices. Build scripts do not need npm dependencies.
 ## Launching tools
 
@@ -70,3 +70,13 @@ Fixed the shutter being pushed below the screen by portrait camera frames. The s
 See ALL_TOOLS_PARITY.md for actual missing and partial specialist features, not just names.
 
 Android regression guard: all local HTML script/style filenames now conform to the production WebView asset-serving whitelist; packaged assets are compared to the source. The document geometry is loaded before scanner UI. Capture errors keep the shutter available for retry rather than leaving a stuck capture state.
+
+
+### 0.2.9: practical utility upgrades
+
+- **Document scanner:** import a local photo and review its detected corners without opening the camera; queue up to 20 corrected pages in an in-memory batch, move/remove pages and export one combined PDF. Use Add page to queue the current page, then capture or import another. The live shutter and single-page JPG/PDF export remain available. Queued pages and unexported edits are cleared when leaving the scanner; export before leaving. The batch limit is 20 MB of JPEG content.
+- **Photo editor:** non-destructive touch crop with free or fixed aspect proportions, rotation and horizontal flip, adjustable brightness/contrast/saturation, 1000px preview, selectable JPEG/PNG output at 1280/2048/original capped at 4000px and 12 MP. No original file is modified.
+- **PDF editor:** inspect page order by source and page number, reorder/remove/rotate individual pages, retain merge and range extraction, optional Latin-character text stamps and numbered pages. This is page management, not freehand markup or redaction. Original page content stays vector when possible. Limit 20 MB/250 pages.
+- **Audio editor:** preserves up to two source channels on stereo WAV export, retains mono downmix, adds edited preview, gain, peak normalization and fade in/out. Ten-minute input / 16 MB compressed file and 23 MB PCM limits; edited output is a separate copy.
+- **GPS speedometer:** km/h or mph, estimated trip distance from consecutive reliable GPS speed fixes, peak speed, moving average and tracked time, reset and CSV summary. No background location tracking or distance across long gaps or inaccurate fixes.
+- Same 188 IDs, icons, URI shortcuts, automatic permission-aware startup and background release policy; original signing identity. No additional permissions or cloud service dependencies. An emulator or real device is needed for native camera, file picker and hardware accuracy verification.

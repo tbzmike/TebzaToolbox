@@ -25,6 +25,7 @@ function render(){
  for(let k of cats){let b=document.createElement('button');b.textContent=k;if(filter===k)b.className='on';b.onclick=()=>{filter=k;render()};div.append(b)}
  const more=document.createElement('button');more.id='moreApps';more.className='more-apps-menu';more.textContent='More apps by Tebza';more.onclick=showMoreApps;div.append(more)
  const updates=document.createElement('button');updates.id='updates';updates.textContent='Check for updates';updates.onclick=()=>N.openUpdates?.();div.append(updates)
+ const changes=document.createElement('button');changes.id='whatsNew';changes.textContent="What's new · 0.2.9";changes.onclick=showToolboxChanges;div.append(changes)
  nav.after(div)}
  let list=filter==='Recent'?recent.map(id=>tools.find(t=>t.id===id)).filter(Boolean):tools.filter(t=>filter==='All'||t.category===filter||filter==='★ Saved'&&fav.includes(t.id))
  const synonyms={horizontal_length:'camera distance forward ground horizontal length measure',camera_scanner:'document scanner page scan paper pdf auto crop perspective',compass:'direction north',magnetic_field:'metal detector magnetometer',light_meter:'lux',spirit_level:'bubble',flashlight:'torch',air_pressure:'barometer',ruler:'measure mm',steel_sheet_mass:'weight',speed:'mph kph',statistics:'mean median average',relative_altitude:'altimeter'}
@@ -39,6 +40,13 @@ const recommendedApps=[
  {id:'tebza_ir',name:'Tebza IR',detail:'Control compatible TVs, home theatre systems and other devices.',ink:'#2164ce',icon:'<rect x="7" y="3" width="10" height="18" rx="3"/><circle cx="12" cy="8" r="1.5"/><path d="M10 12h4M12 15h.01M12 18h.01"/>'},
  {id:'smart_s_launcher',name:'Smart S Launcher',detail:'A fast, search-focused Android home screen for apps and contacts.',ink:'#8c4bc3',icon:'<path d="m3 10 9-7 9 7v10H3z"/><circle cx="11" cy="13" r="3"/><path d="m13 15 3 3"/>'}
 ]
+function showToolboxChanges(){
+ window.lastY=scrollY;leave();current=null;window.moreAppsOpen=true;N.enterTool?.('');N.read(0);app.classList.remove('usingTool');delete app.dataset.tool
+ app.innerHTML='<div class="row"><button id="back">‹ Toolbox</button></div><h1>What is new · 0.2.9</h1><p>Tap a tool to try its improvements.</p><div id="changeRows"></div>'
+ const rows=[['camera_scanner','Gallery import, multi-page batches and PDF export'],['photo_editor','Touch crop, rotation, flip and image adjustments'],['pdf_editor','Reorder, remove, rotate, stamp and number pages'],['audio_editor','Stereo trim, fades, gain, normalization and preview'],['gps_speedometer','Trip distance, peak and average speed, elapsed time']]
+ for(const [id,detail] of rows){const t=tools.find(x=>x.id===id),b=document.createElement('button');b.className='more-app-card';b.innerHTML='<span class="more-app-symbol">'+svg(icons[id])+'</span><span class="more-app-copy"><span class="more-app-name">'+t.name+'</span><span class="more-app-detail">'+detail+'</span></span>';b.onclick=()=>openTool(id);$('changeRows').append(b)}
+ $('back').onclick=home;scrollTo(0,0)
+}
 function showMoreApps(){
  window.lastY=scrollY;leave();current=null;window.moreAppsOpen=true;N.enterTool?.('');N.read(0)
  app.classList.remove('usingTool');delete app.dataset.tool
