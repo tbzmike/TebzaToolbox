@@ -32,7 +32,9 @@ with sync_playwright() as p:
  a.locator('#qr img').wait_for();qr=a.locator('#qr img').get_attribute('src')
  import base64
  open_tool('qr_scanner');a.set_input_files('#scanImport',{'name':'qr.gif','mimeType':'image/gif','buffer':base64.b64decode(qr.split(',')[1])})
- a.wait_for_function("()=>$('answer').textContent.includes('Tebza Toolbox QR test')")
+ try:a.wait_for_function("()=>$('answer').textContent.includes('Tebza Toolbox QR test')",timeout=12000)
+ except Exception:
+  print("QR failure",a.locator('#answer').inner_text(),a.locator('#detail').inner_text(),a.evaluate("()=>({w:document.querySelector('#body canvas').width,h:document.querySelector('#body canvas').height,jsQR:typeof jsQR,errors:window.errors})"),flush=True);raise
  print('PASS real QR generator to imported QR decode')
  im=Image.new('RGB',(1000,700),'white');d=ImageDraw.Draw(im);font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',64)
  d.text((60,120),'Tebza Toolbox',fill='black',font=font);d.text((60,250),'Document Test',fill='black',font=font)
