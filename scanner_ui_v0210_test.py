@@ -10,7 +10,7 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ['CHROME'],args=['--no-sandbox','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'])
  a=b.new_page(viewport={'width':360,'height':740},permissions=['camera'])
  errors=[];a.on('pageerror',lambda e:errors.append(str(e)))
- a.add_init_script("window.exports=[];window.Native={read(){},enterTool(){},enabled(){return false},dark(){return false},action(){},copy(t){window.copied=t},exportFile(n,t,b){exports.push({n,t,b})}}")
+ a.add_init_script("window.savedFiles=[];window.Native={read(){},enterTool(){},enabled(){return false},dark(){return false},action(){},copy(t){window.copied=t},exportFile(n,t,b){savedFiles.push({n,t,b})}}")
  a.goto('http://127.0.0.1:'+str(server.server_port)+'/index.html')
  a.set_default_timeout(30000)
  def open_tool(id):a.evaluate('id=>{home();openTool(id)}',id)
@@ -32,7 +32,9 @@ with sync_playwright() as p:
  a.locator('#qr img').wait_for();qr=a.locator('#qr img').get_attribute('src')
  import base64
  open_tool('qr_scanner');a.set_input_files('#scanImport',{'name':'qr.gif','mimeType':'image/gif','buffer':base64.b64decode(qr.split(',')[1])})
- a.wait_for_function("()=>$('answer').textContent.includes('Tebza Toolbox QR test')")
+ try:a.wait_for_function("()=>$('answer').textContent.includes('Tebza Toolbox QR test')",timeout=12000)
+ except Exception:
+  print("QR failure",a.locator('#answer').inner_text(),a.locator('#detail').inner_text(),a.evaluate("()=>({w:document.querySelector('#body canvas').width,h:document.querySelector('#body canvas').height,jsQR:typeof jsQR,errors:window.errors})"),flush=True);raise
  print('PASS real QR generator to imported QR decode')
  im=Image.new('RGB',(1000,700),'white');d=ImageDraw.Draw(im);font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',64)
  d.text((60,120),'Tebza Toolbox',fill='black',font=font);d.text((60,250),'Document Test',fill='black',font=font)
