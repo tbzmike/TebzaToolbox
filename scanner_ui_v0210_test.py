@@ -10,7 +10,7 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ['CHROME'],args=['--no-sandbox','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'])
  a=b.new_page(viewport={'width':360,'height':740},permissions=['camera'])
  errors=[];a.on('pageerror',lambda e:errors.append(str(e)))
- a.add_init_script("window.exports=[];window.Native={read(){},enterTool(){},enabled(){return false},dark(){return false},action(){},copy(t){window.copied=t},exportFile(n,t,b){exports.push({n,t,b})}}")
+ a.add_init_script("window.savedFiles=[];window.Native={read(){},enterTool(){},enabled(){return false},dark(){return false},action(){},copy(t){window.copied=t},exportFile(n,t,b){savedFiles.push({n,t,b})}}")
  a.goto('http://127.0.0.1:'+str(server.server_port)+'/index.html')
  a.set_default_timeout(30000)
  def open_tool(id):a.evaluate('id=>{home();openTool(id)}',id)
