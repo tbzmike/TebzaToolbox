@@ -2,9 +2,9 @@
 // the viewport and the explicit, offline capture/review lifecycle.
 if(typeof module!=='undefined')module.exports=require('./document-geometry.js')
 function documentTool(){
- html('<div class="docPreview" id="docPreview"><div class="docSurface" id="docLiveView"><video id="docVideo" muted autoplay playsinline></video><canvas id="docOverlay" aria-hidden="true"></canvas></div></div><div id="docResult" hidden><div class="docPreview" id="docEdit"><div class="docSurface" id="docEditView"><canvas id="docImage"></canvas><canvas id="docCorners" hidden></canvas></div></div><label id="docFilterLabel">Filter<select id="docFilter"><option value="color">Enhanced colour</option><option value="original">Original colour (straightened)</option><option value="gray">Enhanced grayscale</option><option value="bw">Black and white</option></select></label></div><div id="docBatch" class="row"><button id="docGallery">Import photo</button><button id="docPages">Pages (0)</button><input id="docGalleryInput" type="file" accept="image/*" hidden></div><div id="docPageList" hidden></div><p id="docHint" role="status" aria-live="polite">Position the whole document in the camera.</p><div class="row" id="docActions"></div>')
+ html('<div class="docPreview" id="docPreview"><div class="docSurface" id="docLiveView"><video id="docVideo" muted autoplay playsinline></video><canvas id="docOverlay" aria-hidden="true"></canvas></div></div><div id="docResult" hidden><div class="docPreview" id="docEdit"><div class="docSurface" id="docEditView"><canvas id="docImage"></canvas><canvas id="docCorners" hidden></canvas></div></div><label id="docFilterLabel">Filter<select id="docFilter"><option value="color">Enhanced colour</option><option value="original">Original colour (straightened)</option><option value="gray">Enhanced grayscale</option><option value="bw">Black and white</option></select></label><label id="docFlattenLabel"><input type="checkbox" id="docFlatten" checked> Flatten curved text (when detected)</label></div><div id="docBatch" class="row"><button id="docGallery">Import photo</button><button id="docPages">Pages (0)</button><input id="docGalleryInput" type="file" accept="image/*" hidden></div><div id="docPageList" hidden></div><p id="docHint" role="status" aria-live="polite">Position the whole document in the camera.</p><div class="row" id="docActions"></div>')
  const v=$('docVideo'),preview=$('docPreview'),liveView=$('docLiveView'),overlay=$('docOverlay'),result=$('docResult'),editPreview=$('docEdit'),editView=$('docEditView'),image=$('docImage'),edit=$('docCorners'),filter=$('docFilter'),hint=$('docHint'),actions=$('docActions'),toolBody=$('body')
- let pages=[],listOpen=false,importing=false,importJob=0;let wanted=true,opening=false,req=0,timer=null,track=null,stable=0,miss=0,raw=null,rectified=null,corners=null,detected=null,editing=false,drag=-1,working=false,epoch=0,turned=0,trackMethod='',trackConf=0,frameTime=0,cameraInfo=''
+ let pages=[],listOpen=false,importing=false,importJob=0;let wanted=true,opening=false,req=0,timer=null,track=null,stable=0,miss=0,raw=null,rectified=null,flattened=null,corners=null,detected=null,editing=false,drag=-1,working=false,epoch=0,turned=0,trackMethod='',trackConf=0,frameTime=0,cameraInfo=''
  const small=document.createElement('canvas'),smallCtx=small.getContext('2d',{willReadFrequently:true})
  function add(id,title,fn){let b=button(title,fn);b.id=id;actions.append(b);return b}
  const start=add('cameraStart','Start camera',()=>{wanted=true;return begin()})
@@ -18,10 +18,19 @@ function documentTool(){
  const rotate=add('docRotate','Rotate 90°',()=>{turned=(turned+1)%4;return render(false)})
  const save=add('docSave','Save JPG',()=>{if(!working&&!editing&&raw){let token=session;image.toBlob(b=>{if(b&&raw&&toolForeground&&token===session)writeFile('picture.jpg','image/jpeg',b)},'image/jpeg',.97)}})
  save.setAttribute('aria-label','Save image')
+ const recognize=add('docReadText','Read text',async()=>{
+  if(working||ocrJob)return;working=true;sync();hint.textContent='Reading English text locally…'
+  try{await ocr(image,false,t=>{
+   if(current?.id!=='camera_scanner'||!toolForeground)return
+   let dialog=document.createElement('dialog');dialog.className='docTextDialog';dialog.innerHTML='<h3>Recognized English text</h3><p>Check the text for errors.</p><textarea aria-label="Recognized text"></textarea><div class="row"><button>Copy</button><button>Save TXT</button><button>Close</button></div>'
+   let field=dialog.querySelector('textarea'),[copy,save,close]=dialog.querySelectorAll('button');field.value=t
+   copy.onclick=()=>N.copy(field.value);save.onclick=()=>writeFile('scan-text.txt','text/plain',new Blob([field.value],{type:'text/plain'}));close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();$('body').append(dialog);dialog.showModal();hint.textContent='Text recognized locally.'
+  },s=>{if(current?.id==='camera_scanner')hint.textContent=s})}finally{if(current?.id==='camera_scanner'){working=false;sync()}}
+ })
  const queue=add('docAdd','Add page',async()=>{if(working||editing||!raw||pages.length>=20)return;working=true;sync();let token=session;try{let p=await currentPage();if(token!==session||!toolForeground)return;if(pages.reduce((n,p)=>n+p.blob.size,0)+p.blob.size>20000000)throw Error('This batch exceeds 20 MB. Export the existing pages first.');pages.push(p);renderPages();nextPage()}finally{if(token===session){working=false;sync()}}})
  const pdf=add('docPdf','Save PDF',async()=>{if(working||editing||(!raw&&!pages.length))return;working=true;sync();const token=session;try{let all=pages.slice();if(raw)all.push(await currentPage());if(all.reduce((n,p)=>n+p.blob.size,0)>20000000)throw Error('Total scan exceeds 20 MB. Remove a page or export in smaller batches.');if(!window.PDFLib)await loadLib('pdf-lib.min');if(token!==session||!toolForeground)return;let doc=await PDFLib.PDFDocument.create();for(const p of all){if(token!==session||!toolForeground)return;let img=await doc.embedJpg(await p.blob.arrayBuffer()),scale=Math.min(1,842/Math.max(p.w,p.h));doc.addPage([p.w*scale,p.h*scale]).drawImage(img,{x:0,y:0,width:p.w*scale,height:p.h*scale})}let bytes=await doc.save();if(token===session&&toolForeground)writeFile('scan.pdf','application/pdf',new Blob([bytes],{type:'application/pdf'}))}finally{if(token===session){working=false;sync()}}})
  function currentPage(){return new Promise((resolve,reject)=>{let w=image.width,h=image.height;image.toBlob(blob=>{if(blob)resolve({blob,w,h});else reject(Error('Could not encode page'))},'image/jpeg',.93)})}
- function nextPage(){working=false;raw=rectified=corners=detected=null;turned=0;editing=false;image.width=image.height=edit.width=edit.height=1;wanted=true;sync();return begin()}
+ function nextPage(){working=false;raw=rectified=flattened=corners=detected=null;turned=0;editing=false;image.width=image.height=edit.width=edit.height=1;wanted=true;sync();return begin()}
  function renderPages(){
   $('docPages').textContent='Pages ('+pages.length+')';let panel=$('docPageList');panel.replaceChildren();panel.hidden=!listOpen
   if(!listOpen)return
@@ -33,8 +42,8 @@ function documentTool(){
  $('docGallery').onclick=()=>{if(working||raw)return;wanted=false;halt();$('docGalleryInput').click()}
  $('docGalleryInput').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;let token=session,id=++importJob;importing=true;working=true;wanted=false;halt();sync();hint.textContent='Loading photo…';let bitmap;try{
   if(f.size>25000000)throw Error('Choose an image below 25 MB');bitmap=await createImageBitmap(f);
-  if(token!==session||id!==importJob)return;let canvas=snapshot(bitmap,bitmap.width,bitmap.height),found=null;try{found=DocumentScan.detect(smallImage(canvas,canvas.width,canvas.height,420))}catch{}
-  detected=found?.corners&&DocumentScan.valid(found.corners)?found.corners:null;corners=(detected||DocumentScan.full()).map(p=>({...p}));raw=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);cameraInfo=raw.width+' × '+raw.height;canvas.width=canvas.height=1;rectified=null;turned=0;filter.value='color';editing=true;showCorners();hint.textContent='Imported photo · review the detected corners and Apply crop.'
+  if(token!==session||id!==importJob)return;let canvas=snapshot(bitmap,bitmap.width,bitmap.height),found=null;try{found=DocumentScan.detect(smallImage(canvas,canvas.width,canvas.height,600))}catch{}
+  detected=found?.corners&&DocumentScan.valid(found.corners)?found.corners:null;corners=(detected||DocumentScan.full()).map(p=>({...p}));raw=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);cameraInfo=raw.width+' × '+raw.height;canvas.width=canvas.height=1;rectified=flattened=null;turned=0;filter.value='color';editing=true;showCorners();hint.textContent='Imported photo · review the detected corners and Apply crop.'
  }catch(err){if(token===session)hint.textContent=err.message||'Could not open image'}finally{bitmap?.close();if(token===session&&id===importJob){working=false;importing=false;sync()}}}
  function fit(stage,surface,w,h){
   if(stage.hidden||!w||!h)return;let maxW=stage.clientWidth,maxH=stage.clientHeight;if(!maxW||!maxH)return
@@ -50,8 +59,8 @@ function documentTool(){
  window.visualViewport?.addEventListener('resize',size);window.addEventListener('resize',size)
  function sync(){
   let reviewing=!!raw;preview.hidden=reviewing;result.hidden=!reviewing;start.hidden=reviewing||opening||!!v.srcObject;capture.hidden=reviewing;capture.disabled=!v.videoWidth||!v.srcObject||working;stop.hidden=reviewing||(!v.srcObject&&!opening);stop.disabled=working;retry.hidden=!reviewing;retry.disabled=working
-  adjust.hidden=!reviewing||editing;apply.hidden=!reviewing||!editing;reset.hidden=!reviewing||!editing;auto.hidden=!reviewing||!editing||!detected;rotate.hidden=save.hidden=queue.hidden=!reviewing||editing;pdf.hidden=editing||(!reviewing&&!pages.length);$('docGallery').disabled=working||reviewing;queue.disabled=working||pages.length>=20;queue.textContent=pages.length>=20?'Batch full':'Add page'
-  filter.parentElement.hidden=editing||!reviewing;filter.disabled=working;adjust.disabled=rotate.disabled=save.disabled=pdf.disabled=apply.disabled=reset.disabled=auto.disabled=working
+  adjust.hidden=!reviewing||editing;apply.hidden=!reviewing||!editing;reset.hidden=!reviewing||!editing;auto.hidden=!reviewing||!editing||!detected;rotate.hidden=save.hidden=queue.hidden=recognize.hidden=!reviewing||editing;recognize.disabled=working;pdf.hidden=editing||(!reviewing&&!pages.length);$('docGallery').disabled=working||reviewing;queue.disabled=working||pages.length>=20;queue.textContent=pages.length>=20?'Batch full':'Add page'
+  filter.parentElement.hidden=editing||!reviewing;$("docFlattenLabel").hidden=editing||!reviewing||filter.value==="original";$("docFlatten").disabled=working;filter.disabled=working;adjust.disabled=rotate.disabled=save.disabled=pdf.disabled=apply.disabled=reset.disabled=auto.disabled=working
   actions.classList.toggle('reviewing',reviewing);actions.classList.toggle('hasBatch',pages.length>0);actions.classList.toggle('editing',editing);size()
  }
  function halt(){
@@ -79,7 +88,7 @@ function documentTool(){
   // the confidence detector to enable the shutter.
   capture.disabled=working||v.readyState<2
   let started=performance.now(),hit=null
-  try{hit=DocumentScan.detect(smallImage(v,w,h,256))}catch{}
+  try{hit=DocumentScan.detect(smallImage(v,w,h,320))}catch{}
   if(hit&&hit.corners&&DocumentScan.valid(hit.corners)){
    const q=hit.corners;stable=closeCorners(track,q,.047)?stable+1:1
    track=closeCorners(track,q,.13)?track.map((p,i)=>({x:p.x*.22+q[i].x*.78,y:p.y*.22+q[i].y*.78})):q
@@ -127,7 +136,7 @@ function documentTool(){
    }
   }catch{}
   if(token!==session||ticket!==req||!toolForeground){canvas.width=canvas.height=1;working=false;return}
-  let found=null;try{found=DocumentScan.detect(smallImage(canvas,canvas.width,canvas.height,420))}catch{}
+  let found=null;try{found=DocumentScan.detect(smallImage(canvas,canvas.width,canvas.height,600))}catch{}
   // Recheck the captured photo. A stable matching live outline or a very high
   // confidence captured boundary is necessary for auto-crop; otherwise show
   // handles straight away while retaining all pixels.
@@ -148,11 +157,13 @@ function documentTool(){
   await new Promise(r=>setTimeout(r,0))
   try{
    if(token!==session||id!==epoch||!raw)return
-   if(changeCrop||!rectified)rectified=DocumentScan.rectify(raw,corners,4000)
-   let data=DocumentScan.enhance(rectified,filter.value),tmp=document.createElement('canvas');tmp.width=data.width;tmp.height=data.height;tmp.getContext('2d').putImageData(new ImageData(data.data,data.width,data.height),0,0)
+   if(changeCrop||!rectified){rectified=DocumentScan.rectify(raw,corners,4000);flattened=null}
+   if(filter.value!=='original'&&$('docFlatten').checked&&!flattened)flattened=DocumentScan.flatten(rectified)
+   let chosen=filter.value!=='original'&&$('docFlatten').checked&&flattened?.applied?flattened.image:rectified
+   let data=DocumentScan.enhance(chosen,filter.value),tmp=document.createElement('canvas');tmp.width=data.width;tmp.height=data.height;tmp.getContext('2d').putImageData(new ImageData(data.data,data.width,data.height),0,0)
    image.width=turned%2?data.height:data.width;image.height=turned%2?data.width:data.height
    let ctx=image.getContext('2d');ctx.translate(image.width/2,image.height/2);ctx.rotate(turned*Math.PI/2);ctx.drawImage(tmp,-data.width/2,-data.height/2);tmp.width=tmp.height=1;edit.hidden=true;size()
-   hint.textContent='Review '+image.width+' × '+image.height+' · change filter, crop or save.'
+   hint.textContent='Review '+image.width+' × '+image.height+(chosen!==rectified?' · Curved text straightened':'')+' · change filter, crop or save.'
   }finally{if(token===session&&id===epoch){working=false;sync()}}
  }
  function showCorners(){
@@ -165,7 +176,7 @@ function documentTool(){
  edit.onpointerdown=e=>{if(!editing||working)return;let p=point(e);drag=corners.reduce((k,c,i)=>Math.hypot(c.x-p.x,c.y-p.y)<Math.hypot(corners[k].x-p.x,corners[k].y-p.y)?i:k,0);edit.setPointerCapture(e.pointerId);e.preventDefault()}
  edit.onpointermove=e=>{if(drag<0||!editing)return;let p=point(e),q=corners.map((c,i)=>i===drag?p:c);if(DocumentScan.valid(q)){corners=q;outline(edit,corners,true)}}
  edit.onpointerup=edit.onpointercancel=()=>{drag=-1}
- filter.onchange=()=>render(false)
- cleanup.push(()=>{wanted=false;epoch++;importJob++;pages=[];working=false;halt();observer.disconnect();window.visualViewport?.removeEventListener('resize',size);window.removeEventListener('resize',size);app.style.removeProperty('--scannerH');raw=rectified=corners=detected=null;small.width=small.height=image.width=image.height=edit.width=edit.height=1})
+ filter.onchange=()=>render(false);$("docFlatten").onchange=()=>render(false)
+ cleanup.push(()=>{wanted=false;epoch++;importJob++;pages=[];working=false;halt();observer.disconnect();window.visualViewport?.removeEventListener('resize',size);window.removeEventListener('resize',size);app.style.removeProperty('--scannerH');raw=rectified=flattened=corners=detected=null;small.width=small.height=image.width=image.height=edit.width=edit.height=1})
  onLive(()=>{halt();if(!importing)working=false;if(wanted)hint.textContent='Camera paused. Return to resume.'},begin);renderPages();sync();startOnEntry(begin)
 }

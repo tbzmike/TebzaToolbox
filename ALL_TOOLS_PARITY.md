@@ -22,3 +22,6 @@ Prioritized follow-ons: (1) proper multi-page scanner and gallery import plus vi
 
 ## 0.2.9 follow-up
 Implemented a bounded local batch document scanner with gallery imports; non-destructive touch photo crop and image adjustment; PDF page order, deletion, rotation and text stamps/page numbering; stereo/mono audio trim, fades, gain and peak normalization; and foreground speedometer trip statistics. Office OOXML editing, real barcode support, billing, active network tests, Bluetooth RSSI and richer peer pairing still require separate work. No complete parity claim.
+
+## 0.2.10 refinement
+Higher-resolution border refinement, local lighting/crease suppression, optional conservative text curvature correction and OCR from corrected scans; local gallery OCR and QR imports, paint undo/redo/eraser and step-distance estimates. Full barcode, Office OOXML, PDF freehand annotation, billing and physical hardware calibration remain separate gaps.

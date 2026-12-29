@@ -39,3 +39,7 @@
 #app[data-tool="camera_scanner"] #docActions.hasBatch:not(.reviewing){flex-wrap:wrap}
 #app[data-tool="camera_scanner"] #docActions.hasBatch:not(.reviewing) #docPdf{flex:1}
 @media(max-height:300px){#app[data-tool="camera_scanner"] #docBatch button{min-height:28px;padding:4px}#docPageList{max-height:50px}#app[data-tool="camera_scanner"] #docActions.reviewing button{min-height:32px;padding:4px}}
+#body #docFlattenLabel{display:flex;align-items:center;gap:5px;font-size:12px;min-height:22px;margin:0}
+#body #docFlattenLabel input{width:18px;height:18px;margin:0}
+.docTextDialog{background:var(--card);color:var(--text);border:1px solid #68757c;border-radius:14px;padding:14px;width:min(92vw,520px);max-height:90dvh}
+.docTextDialog::backdrop{background:#0009}.docTextDialog textarea{min-height:120px;height:37dvh;width:100%;white-space:pre-wrap}

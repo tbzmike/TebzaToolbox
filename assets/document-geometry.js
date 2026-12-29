@@ -89,7 +89,7 @@ const DocumentScan=(()=>{
   if(found&&runner&&runner.confidence>best-.018&&area(found.corners)>.20){let delta=found.corners.reduce((s,p,i)=>s+dist(p,runner.corners[i]),0)*.25;if(delta>.11)return null}
   return found
  }
- function detect(image){
+ function detectBase(image){
   const {width:w,height:h,data:d}=image,n=w*h;if(w<20||h<20)return null
   const raw=new Uint8Array(n),g=new Uint8Array(n),hist=new Int32Array(256)
   for(let i=0;i<n;i++)raw[i]=(d[4*i]*54+d[4*i+1]*183+d[4*i+2]*19)>>8
@@ -146,6 +146,58 @@ const DocumentScan=(()=>{
   if(lines&&(!found||lines.confidence>=score-.035&&area(lines.corners)>area(found.corners)*1.035||lines.confidence>score+.06))return lines
   return found&&score>=.69?found:null
  }
+ // Refine the four fitted borders against local image gradients, using many
+ // independent edge samples. This corrects quantized Hough and hull corners.
+ function refine(image,hit){
+  let {width:w,height:h,data}=image,q=hit.corners.map(p=>({x:p.x*(w-1),y:p.y*(h-1)}))
+  const lum=(x,y)=>{let k=(Math.round(clamp(y,0,h-1))*w+Math.round(clamp(x,0,w-1)))*4;return (data[k]*54+data[k+1]*183+data[k+2]*19)/256}
+  let result=[],maxOffset=Math.max(3,Math.round(Math.min(w,h)*.024))
+  for(let i=0;i<4;i++){
+   let a=q[i],b=q[(i+1)%4],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),nx=-dy/len,ny=dx/len,pts=[]
+   for(let j=2;j<39;j++){
+    let u=j/40,x=a.x+dx*u,y=a.y+dy*u,best=0,k=0,pol=0
+    for(let f=-maxOffset;f<=maxOffset;f++){
+     let z=lum(x+nx*(f+1.5),y+ny*(f+1.5))-lum(x+nx*(f-1.5),y+ny*(f-1.5)),score=Math.abs(z)/(1+Math.abs(f)*.09)
+     if(score>best){best=score;k=f;pol=Math.sign(z)}
+    }
+    if(best>=5)pts.push({u,k,pol})
+   }
+   if(pts.length<19){result.push({a,b});continue}
+   let polarity=Math.sign(pts.reduce((z,p)=>z+p.pol,0));pts=pts.filter(p=>p.pol===polarity)
+   if(pts.length<17){result.push({a,b});continue}
+   // Median of pairwise slopes rejects printed strokes and shadow crossings.
+   let slopes=[];for(let j=0;j<pts.length;j++)for(let k=j+1;k<pts.length;k++)if(pts[k].u-pts[j].u>.28)slopes.push((pts[k].k-pts[j].k)/(pts[k].u-pts[j].u))
+   const median=a=>{a.sort((a,b)=>a-b);return a[Math.floor(a.length/2)]}
+   if(!slopes.length){result.push({a,b});continue}
+   let slope=median(slopes),offset=median(pts.map(p=>p.k-slope*p.u)),err=median(pts.map(p=>Math.abs(p.k-offset-slope*p.u)))
+   if(err>2.5||Math.abs(offset)>maxOffset||Math.abs(offset+slope)>maxOffset){result.push({a,b});continue}
+   result.push({a:{x:a.x+nx*offset,y:a.y+ny*offset},b:{x:b.x+nx*(offset+slope),y:b.y+ny*(offset+slope)}})
+  }
+  let out=result.map((l,i)=>{let m=result[(i+3)%4],dx=l.b.x-l.a.x,dy=l.b.y-l.a.y,ex=m.b.x-m.a.x,ey=m.b.y-m.a.y,z=dx*ey-dy*ex;if(Math.abs(z)<1)return hit.corners[i];let t=((m.a.x-l.a.x)*ey-(m.a.y-l.a.y)*ex)/z;return{x:(l.a.x+t*dx)/(w-1),y:(l.a.y+t*dy)/(h-1)}})
+  return valid(out)&&out.every((p,i)=>dist(p,hit.corners[i])<.045)&&area(out)>.96*area(hit.corners)?{...hit,corners:out}:hit
+ }
+ function detect(image){
+  let hit=detectBase(image)
+  // A second pass for broad illumination changes. Suppress very low-frequency
+  // gradients without flattening the physical paper-to-table boundary.
+  if(!hit||hit.confidence<.78){
+   let {width:w,height:h,data:d}=image,rs=Math.max(8,Math.round(Math.min(w,h)*.13)),sum=new Float64Array((w+1)*(h+1)),n=w*h
+   for(let y=0;y<h;y++){let row=0;for(let x=0;x<w;x++){let i=(y*w+x)*4;row+=(d[i]*54+d[i+1]*183+d[i+2]*19)/256;sum[(y+1)*(w+1)+x+1]=sum[y*(w+1)+x+1]+row}}
+   let out=new Uint8ClampedArray(d.length)
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let u=Math.max(0,x-rs),v=Math.max(0,y-rs),a=Math.min(w,x+rs+1),b=Math.min(h,y+rs+1),avg=(sum[b*(w+1)+a]-sum[v*(w+1)+a]-sum[b*(w+1)+u]+sum[v*(w+1)+u])/((a-u)*(b-v)),i=(y*w+x)*4
+    let delta=clamp((145-avg)*.65,-58,78);for(let ch=0;ch<3;ch++)out[i+ch]=d[i+ch]+delta;out[i+3]=255
+   }
+   let alt=detectBase({width:w,height:h,data:out})
+   // Require original, unmodified edge support; low-frequency correction alone
+   // must not manufacture an automatic crop from a blank or incomplete scene.
+   if(alt&&alt.confidence>.78&&(!hit||alt.confidence>hit.confidence+.035)){
+    const g=new Uint8Array(n);for(let i=0;i<n;i++)g[i]=(d[i*4]*54+d[i*4+1]*183+d[i*4+2]*19)>>8
+    let raw=gradientPage(image,g)
+    if(raw&&raw.corners.every((p,i)=>dist(p,alt.corners[i])<.065))hit={...raw,confidence:Math.max(raw.confidence,alt.confidence*.96)}
+   }
+  }
+  return hit?refine(image,hit):null
+ }
  function rectify(src,q,maxSide=4000){
   if(!valid(q))throw Error('Keep the four corners in order around the page.')
   let sw=src.width,sh=src.height,p=q.map(p=>({x:p.x*(sw-1),y:p.y*(sh-1)}))
@@ -160,62 +212,108 @@ const DocumentScan=(()=>{
   }}
   return {width:w,height:h,data:out}
  }
- function enhance(src,mode='color'){
-  const {width:w,height:h,data}=src;if(mode==='original')return src
-  // Work on the full rectified image. A coarse neutral highlight reference removes
-  // gradual shading; the brightest neutral pixels are preferred over photos/logos.
-  const nx=Math.min(16,Math.max(7,Math.ceil(w/95))),ny=Math.min(16,Math.max(7,Math.ceil(h/95))),refs=new Float32Array(nx*ny),luma=new Uint8Array(w*h),stable=new Uint8Array(nx*ny)
-  let global=new Uint32Array(256),count=0
-  for(let p=0,i=0;p<luma.length;p++,i+=4){let r=data[i],g=data[i+1],b=data[i+2],v=(r*54+g*183+b*19)>>8;luma[p]=v;if((p&15)===0&&Math.max(r,g,b)-Math.min(r,g,b)<46){global[v]++;count++}}
-  function high(hist,n,f){if(!n)return 0;let s=0;for(let i=255;i>=0;i--){s+=hist[i];if(s>=n*f)return i}return 0}
-  const white=high(global,count,.14),darkSource=white<145
-  // Keeping low-key/dark paper dark avoids visibly changing graphic-heavy originals.
-  // For a bright document, permit local lift up to ~2x only where reliable paper
-  // reference exists; do not blow out the coloured parts of a logo.
-  for(let j=0;j<ny;j++)for(let k=0;k<nx;k++){
-   let hist=new Uint32Array(256),n=0,all=0
-   for(let y=Math.floor(j*h/ny);y<Math.floor((j+1)*h/ny);y+=3)for(let x=Math.floor(k*w/nx);x<Math.floor((k+1)*w/nx);x+=3){
-    let p=y*w+x,i=p*4,r=data[i],g=data[i+1],b=data[i+2];all++
-    if(Math.max(r,g,b)-Math.min(r,g,b)<=Math.max(30,luma[p]*.22)){hist[luma[p]]++;n++}
-   }
-   let t=high(hist,n,.17),p=j*nx+k
-   if(n>all*.09&&t>Math.max(80,white*.42)){refs[p]=t;stable[p]=1}else refs[p]=Math.max(white,125)
+ // Local illumination map: downsample upper paper quantiles, then close
+ // narrow dark ink strokes and crease shadows using a separable max/min filter.
+ // The map tracks broad shadows rather than averaging them across the page.
+ function lighting(src){
+  let {width:w,height:h,data}=src,scale=Math.min(1,440/Math.max(w,h)),mw=Math.max(2,Math.round(w*scale)),mh=Math.max(2,Math.round(h*scale)),grid=new Float32Array(mw*mh),hist=new Uint32Array(256),count=0
+  for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){
+   let a=Math.floor(x*w/mw),b=Math.max(a+1,Math.floor((x+1)*w/mw)),c=Math.floor(y*h/mh),e=Math.max(c+1,Math.floor((y+1)*h/mh)),v=0
+   // Maximum of five spaced samples, including the centre, retains paper
+   // references between the letters without allocating a full-size histogram.
+   for(let [u,z] of [[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8]]){let i=(Math.min(h-1,Math.floor(c+(e-c)*z))*w+Math.min(w-1,Math.floor(a+(b-a)*u)))*4,r=data[i],g=data[i+1],b2=data[i+2],l=(r*54+g*183+b2*19)>>8;v=Math.max(v,l);if(Math.max(r,g,b2)-Math.min(r,g,b2)<48){hist[l]++;count++}}
+   grid[y*mw+x]=v
   }
-  // Fill uncertain graphic-only tiles from neighboring paper rather than inventing
-  // a background. Light smoothing keeps tiles invisible in the output.
-  for(let pass=0;pass<3;pass++){
-   let old=refs.slice()
-   for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){let p=y*nx+x;if(stable[p])continue;let s=0,n=0
-    for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){let z=clamp(y+j,0,ny-1)*nx+clamp(x+k,0,nx-1);if(stable[z]){s+=old[z];n++}}
-    if(n){refs[p]=s/n}
-   }
+  let white=0,seen=0;for(let z=255;z>=0;z--){seen+=hist[z];if(seen>=count*.16){white=z;break}}
+  // Sliding extrema in O(pixels), including correct repeated edge values.
+  const extrem=(a,width,height,r,maximum,vertical)=>{
+   let b=new Float32Array(a.length),n=vertical?height:width,m=vertical?width:height,deque=new Int32Array(n+2*r+2)
+   for(let t=0;t<m;t++){let start=0,end=0,get=i=>a[vertical?clamp(i,0,n-1)*width+t:t*width+clamp(i,0,n-1)]
+    for(let i=-r;i<n+r;i++){let v=get(i);while(end>start&&(maximum?get(deque[end-1])<=v:get(deque[end-1])>=v))end--;deque[end++]=i
+     while(end>start&&deque[start]<i-2*r)start++
+     if(i>=r){let j=i-r;b[vertical?j*width+t:t*width+j]=get(deque[start])}
+    }
+   }return b
   }
-  const smooth=refs.slice()
-  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){let p=y*nx+x,s=refs[p]*4,n=4
-   for(let [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){s+=refs[clamp(y+dy,0,ny-1)*nx+clamp(x+dx,0,nx-1)];n++}smooth[p]=s/n
+  const radius=Math.max(4,Math.round(Math.min(mw,mh)*.035))
+  let bg=extrem(extrem(grid,mw,mh,radius,true,false),mw,mh,radius,true,true)
+  bg=extrem(extrem(bg,mw,mh,radius,false,false),mw,mh,radius,false,true)
+  // A narrow fold can be darker than surrounding paper. Closing restores
+  // the local reference under it; broad shadows retain their own reference.
+  // Do not infer paper in a large dark photograph; cap the compensation.
+  // Recover narrow, continuous vertical fold shadows from robust column
+  // statistics. Text occupies a minority of a typical column; do not
+  // compensate isolated dark marks or two-sided dark photographic pages.
+  if(white>=132){
+   let factors=new Float32Array(mw).fill(1)
+   for(let x=0;x<mw;x++){let ratios=[];for(let y=Math.floor(mh*.08);y<mh*.92;y++){let i=y*mw+x;if(bg[i]>75)ratios.push(grid[i]/bg[i])}ratios.sort((a,b)=>a-b);let v=ratios[Math.floor(ratios.length*.67)];if(v>.42&&v<.93)factors[x]=v}
+   for(let x=1;x<mw-1;x++)if(factors[x]<.95&&(factors[x-1]<.96||factors[x+1]<.96))for(let y=0;y<mh;y++)bg[y*mw+x]*=factors[x]
   }
-  let result=new Uint8ClampedArray(data.length)
-  for(let y=0;y<h;y++){let gy=clamp((y+.5)/h*ny-.5,0,ny-1),iy=gy|0,fy=gy-iy,j=Math.min(iy+1,ny-1)
-   for(let x=0;x<w;x++){let gx=clamp((x+.5)/w*nx-.5,0,nx-1),ix=gx|0,fx=gx-ix,k=Math.min(ix+1,nx-1),p=y*w+x,i=p*4,bg=(smooth[iy*nx+ix]*(1-fx)+smooth[iy*nx+k]*fx)*(1-fy)+(smooth[j*nx+ix]*(1-fx)+smooth[j*nx+k]*fx)*fy
-    let l=luma[p],near=(luma[y*w+Math.max(0,x-1)]+luma[y*w+Math.min(w-1,x+1)]+luma[Math.max(y-1,0)*w+x]+luma[Math.min(h-1,y+1)*w+x])/4
-    let r=data[i],g=data[i+1],b=data[i+2],sat=Math.max(r,g,b)-Math.min(r,g,b),gain=darkSource?1:clamp(244/Math.max(100,bg),1,2.05)
-    // Mild unsharp mask with a noise threshold, avoiding halos on strong edges.
-    let edge=l-near,detail=Math.abs(edge)>2.8?clamp(edge*.48,-20,20):0
-    let normalized=l*gain,contrast=darkSource?1.07:normalized<126?1.26:1.14,target=clamp((normalized-126)*contrast+126+detail,0,255)
-    if(mode==='bw'){target=target<166?0:255;result[i]=result[i+1]=result[i+2]=target}
-    else if(mode==='gray')result[i]=result[i+1]=result[i+2]=target
-    else{
-     // Keep hue/saturation of vivid graphics: primarily adjust neutral text/paper.
-     // Cap brightening so a saturated ink channel cannot clip into white.
-     let chromaWeight=1-Math.min(.90,sat/145),delta=(target-l)*chromaWeight
-     if(sat>28&&delta>0)delta=Math.min(delta,(255-Math.max(r,g,b))*.90)
-     result[i]=clamp(r+delta,0,255);result[i+1]=clamp(g+delta,0,255);result[i+2]=clamp(b+delta,0,255)
-    }result[i+3]=255
-   }
+  const minRef=Math.max(52,white*.24)
+  const at=(x,y)=>{
+   let u=clamp((x+.5)/w*mw-.5,0,mw-1),v=clamp((y+.5)/h*mh-.5,0,mh-1),ix=u|0,iy=v|0,fx=u-ix,fy=v-iy,j=Math.min(ix+1,mw-1),k=Math.min(iy+1,mh-1)
+   return Math.max(minRef,(bg[iy*mw+ix]*(1-fx)+bg[iy*mw+j]*fx)*(1-fy)+(bg[k*mw+ix]*(1-fx)+bg[k*mw+j]*fx)*fy)
   }
-  return {width:w,height:h,data:result}
+  return {at,white,mw,mh}
  }
- return {detect,rectify,enhance,valid,full,area}
+ // Estimate modest page curvature from repeated horizontal text baselines,
+ // not from arbitrary graphics. Accept only coherent repeated correlations.
+ function flatten(src){
+  let {width:w,height:h,data:d}=src;if(w<180||h<240)return {image:src,applied:false}
+  let scale=Math.min(1,320/w,550/h),a=Math.max(2,Math.round(w*scale)),b=Math.max(2,Math.round(h*scale)),strips=9,profile=Array.from({length:strips},()=>new Float32Array(b)),ink=lighting(src)
+  for(let y=0;y<b;y++)for(let x=0;x<a;x++){
+   let px=Math.min(w-1,Math.floor((x+.5)*w/a)),py=Math.min(h-1,Math.floor((y+.5)*h/b)),i=(py*w+px)*4,l=(d[i]*54+d[i+1]*183+d[i+2]*19)/256,sat=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])
+   if(sat<55){let v=l/ink.at(px,py);if(v<.80)profile[Math.min(strips-1,Math.floor(x*strips/a))][y]+=Math.min(.65,.80-v)}
+  }
+  // Derivatives of horizontal projections highlight baselines and ignore
+  // broad dark regions. Correlations must agree in independent row blocks.
+  for(let x=0;x<strips;x++){let p=profile[x],q=p.slice();for(let y=2;y<b-2;y++)p[y]=(q[y+1]+q[y+2]-q[y-1]-q[y-2])*.5}
+  let ref=profile[4],shift=new Float32Array(strips).fill(NaN);shift[4]=0
+  const radius=Math.max(3,Math.floor(b*.045)),block=Math.floor(b*.24)
+  for(let x=0;x<strips;x++)if(x!==4){
+   let p=profile[x],votes=[]
+   for(let t=0;t<3;t++){
+    let lo=Math.floor(b*.12)+t*block,hi=Math.min(b-radius-3,lo+block),scores=[]
+    for(let z=-radius;z<=radius;z++){let xy=0,xx=0,yy=0;for(let j=Math.max(lo,radius+3);j<hi;j++){let r=ref[j],s=p[j+z];xy+=r*s;xx+=r*r;yy+=s*s}scores.push({z,v:xx>1&&yy>1?xy/Math.sqrt(xx*yy):0})}
+    scores.sort((a,b)=>b.v-a.v);let best=scores[0],runner=scores.find(q=>Math.abs(q.z-best.z)>2)
+    if(best.v>.48&&best.v-(runner?.v||0)>.085)votes.push(best.z)
+   }
+   if(votes.length>=2&&Math.max(...votes)-Math.min(...votes)<=3)shift[x]=votes.reduce((a,b)=>a+b,0)/votes.length
+  }
+  let measured=Array.from(shift).filter(Number.isFinite)
+  if(measured.length<5||!Array.from(shift.slice(0,4)).some(Number.isFinite)||!Array.from(shift.slice(5)).some(Number.isFinite)||Math.max(...measured.map(Math.abs))<2.5)return {image:src,applied:false}
+  for(let i=0;i<strips;i++)if(!Number.isFinite(shift[i])){let l=i-1,r=i+1;while(l>=0&&!Number.isFinite(shift[l]))l--;while(r<strips&&!Number.isFinite(shift[r]))r++;shift[i]=l<0?shift[r]:r>=strips?shift[l]:shift[l]+(shift[r]-shift[l])*(i-l)/(r-l)}
+  if(shift.some((x,i)=>i>0&&Math.abs(x-shift[i-1])>radius*.72))return {image:src,applied:false}
+  // A subpixel vertical displacement, tapered at top/bottom so no pixels
+  // fall outside the crop. This is conservative text dewarping, not inpainting.
+  let out=new Uint8ClampedArray(d.length)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   let u=clamp((x+.5)/w*strips-.5,0,strips-1),i=u|0,k=Math.min(i+1,strips-1),dx=(shift[i]*(1-u+i)+shift[k]*(u-i))*h/b,taper=Math.min(1,y/(h*.10),(h-1-y)/(h*.10)),v=clamp(y+dx*taper,0,h-1),j=v|0,f=v-j,p=(j*w+x)*4,q=(Math.min(j+1,h-1)*w+x)*4,to=(y*w+x)*4
+   for(let c=0;c<3;c++)out[to+c]=d[p+c]*(1-f)+d[q+c]*f;out[to+3]=255
+  }
+  return {image:{width:w,height:h,data:out},applied:true}
+ }
+ function enhance(src,mode='color'){
+  if(mode==='original')return src
+  const {width:w,height:h,data}=src,light=lighting(src),dark=light.white<132,output=new Uint8ClampedArray(data.length)
+  const luma=(x,y)=>{let i=(clamp(y,0,h-1)*w+clamp(x,0,w-1))*4;return (data[i]*54+data[i+1]*183+data[i+2]*19)/256}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   let i=(y*w+x)*4,r=data[i],g=data[i+1],b=data[i+2],l=(r*54+g*183+b*19)/256,sat=Math.max(r,g,b)-Math.min(r,g,b),bg=light.at(x,y),ratio=l/bg
+   let near=(luma(x-1,y)+luma(x+1,y)+luma(x,y-1)+luma(x,y+1))*.25,detail=Math.abs(l-near)>3?clamp((l-near)*.5,-20,20):0
+   // A local white reference lifts shaded paper while dark ink stays dark.
+   // Gamma and toe increase readability without whitewashing coloured graphics.
+   let target=dark?clamp((l-126)*1.06+126+detail,0,255):clamp(Math.pow(clamp((ratio-.10)/.82,0,1),1.26)*255+detail,0,255)
+   if(mode==='bw'){target=dark?(target<145?0:255):(ratio<.70?0:255);output[i]=output[i+1]=output[i+2]=target}
+   else if(mode==='gray')output[i]=output[i+1]=output[i+2]=target
+   else {
+    let weight=1-Math.min(.93,sat/90),delta=(target-l)*weight
+    if(sat>32&&delta>0)delta=Math.min(delta,(255-Math.max(r,g,b))*.60)
+    output[i]=clamp(r+delta,0,255);output[i+1]=clamp(g+delta,0,255);output[i+2]=clamp(b+delta,0,255)
+   }
+   output[i+3]=255
+  }return {width:w,height:h,data:output}
+ }
+ return {detect,rectify,enhance,flatten,valid,full,area}
 })()
 if(typeof module!=='undefined')module.exports=DocumentScan
 

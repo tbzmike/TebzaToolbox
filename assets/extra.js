@@ -87,7 +87,7 @@ function extra(t){
  if(id==='speech_to_text'){button('Dictate',()=>act('listen'));return}
  if(id==='bmi'){formula(['Mass kg,Height cm',(w,h)=>w/(h/100)**2,'kg/m²']);return}
  if(id==='day_counter'){html('<label>From<input type="date" id="start"></label><label>Until<input type="date" id="end"></label>');let n=new Date(),today=[n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-');$('start').value=$('end').value=today;$('body').onchange=()=>{let d=($('end').valueAsNumber-$('start').valueAsNumber)/86400000;notice(Number.isFinite(d)?fmt(d)+' days':'Choose both dates',d<0?'End is before start':'Calendar days between the dates')};$('body').onchange();return}
- if(id==='random_number'){html('<input type="number" id="min" value="1"><input type="number" id="max" value="100">');button('Draw',()=>{let a=ceil(+$('min').value),b=Math.floor(+$('max').value);notice(b>=a?Math.floor(a+Math.random()*(b-a+1)):'Check limits')});return}
+ if(id==='random_number'){html('<input type="number" id="min" value="1"><input type="number" id="max" value="100">');button('Draw',()=>{let a=ceil(+$('min').value),b=Math.floor(+$('max').value);if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||b<a||b-a>=4294967296||!$('min').value||!$('max').value)return notice('Check limits','Use whole numbers with a range below 4,294,967,297.');let n=b-a+1,limit=Math.floor(4294967296/n)*n,r=new Uint32Array(1);do{crypto.getRandomValues(r)}while(r[0]>=limit);notice(a+r[0]%n)});return}
  if(id==='counter'||id==='rpm_meter'){
  let count=0,start=0;notice(id==='counter'?0:'Tap once per revolution')
  button(id==='counter'?'+ 1':'Tap',()=>{if(!count)start=performance.now();count++;notice(id==='counter'?count:count>1?fmt(60000*(count-1)/(performance.now()-start))+' rpm':'Tap again')});if(id==='counter')button('− 1',()=>notice(--count));button('Reset',()=>{count=0;notice(0)});return}
@@ -134,12 +134,18 @@ function extra(t){
  if(timer)$('secs').oninput=()=>{if(start===null&&(!elapsed||completed)){elapsed=0;completed=false;goal=selected();sync();if(goal)tick();else notice('Enter 1–86400 seconds')}}
  cleanup.push(stopInterval);onLive(pause,()=>{});sync();tick();return}
  if(id==='paint'||id==='scribble_pad'){
- html('<canvas width="800" height="900" style="touch-action:none"></canvas><input type="color" id="ink"><input type="range" id="width" min="1" max="50" value="6">')
- let c=document.querySelector('canvas'),ctx=c.getContext('2d');ctx.lineCap='round'
- function clear(){ctx.fillStyle='white';ctx.fillRect(0,0,800,900)}
- clear();c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(e.offsetX*800/c.clientWidth,e.offsetY*900/c.clientHeight)}
- c.onpointermove=e=>{if(!c.hasPointerCapture(e.pointerId))return;ctx.strokeStyle=$('ink').value;ctx.lineWidth=$('width').value;ctx.lineTo(e.offsetX*800/c.clientWidth,e.offsetY*900/c.clientHeight);ctx.stroke()}
- button('Clear',clear);button('Save PNG',()=>c.toBlob(b=>writeFile('drawing.png','image/png',b)));return}
+ html('<canvas width="800" height="900" style="touch-action:none"></canvas><div class="row"><label>Ink<input type="color" id="ink" value="#172a3d"></label><label>Width<input type="range" id="width" min="1" max="80" value="6"></label></div>')
+ let c=document.querySelector('canvas'),ctx=c.getContext('2d'),strokes=[],redo=[],active=null,erase=false
+ function redraw(){ctx.fillStyle='white';ctx.fillRect(0,0,800,900);ctx.lineCap='round';ctx.lineJoin='round';for(let s of strokes){ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=s.width;ctx.beginPath();ctx.arc(s.points[0][0],s.points[0][1],s.width/2,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(...s.points[0]);for(let p of s.points.slice(1))ctx.lineTo(...p);ctx.stroke()}}
+ function point(e){let r=c.getBoundingClientRect();return [Math.max(0,Math.min(800,(e.clientX-r.x)*800/r.width)),Math.max(0,Math.min(900,(e.clientY-r.y)*900/r.height))]}
+ redraw();c.onpointerdown=e=>{if(active||strokes.length>=400){if(strokes.length>=400)notice('Drawing limit reached','Save or undo a stroke first.');return}c.setPointerCapture(e.pointerId);active={color:erase?'#ffffff':$('ink').value,width:+$('width').value,points:[point(e)]};strokes.push(active);redo=[];redraw()}
+ c.onpointermove=e=>{if(!active||!c.hasPointerCapture(e.pointerId)||active.points.length>=3000)return;let p=point(e),last=active.points[active.points.length-1];if(Math.hypot(p[0]-last[0],p[1]-last[1])<1)return;active.points.push(p);ctx.beginPath();ctx.strokeStyle=active.color;ctx.lineWidth=active.width;ctx.moveTo(...last);ctx.lineTo(...p);ctx.stroke()}
+ c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{active=null}
+ button('Eraser off',b=>{erase=!erase;b.textContent=erase?'Eraser on':'Eraser off'})
+ button('Undo',()=>{if(active||!strokes.length)return;redo.push(strokes.pop());redraw()})
+ button('Redo',()=>{if(active||!redo.length)return;strokes.push(redo.pop());redraw()})
+ button('Clear',()=>{if(strokes.length&&!confirm('Clear this drawing?'))return;strokes=[];redo=[];active=null;redraw()})
+ button('Save PNG',()=>{let token=session;c.toBlob(b=>{if(token===session&&toolForeground&&b)writeFile('drawing.png','image/png',b)})});return}
  html('<textarea id="entry" placeholder="Enter text"></textarea>')
  let e=$('entry')
  if(id==='notes'){e.value=localStorage.notes||'';e.oninput=()=>{localStorage.notes=e.value;notice('Saved on device')}}

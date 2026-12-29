@@ -12,7 +12,7 @@ function cameraTool(id){
  html('<textarea id="qrtext" placeholder="Text or URL"></textarea><div id="qr"></div>')
  button('Create QR',async()=>{if(!window.qrcode)await loadLib('qrcode');qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];let qr=qrcode(0,'M');qr.addData($('qrtext').value);qr.make();$('qr').innerHTML=qr.createImgTag(6,24);notice('QR ready')})
  button('Save GIF',()=>{let img=$('qr').querySelector('img');if(img)N.exportFile('qr.gif','image/gif',img.src.split(',')[1])});return}
- let photo=id==='photo_editor',motion=id==='motion_capture',stop=id==='stop_motion',scan=id==='qr_scanner',ascii=id==='ascii_camera',mirror=id==='mirror',night=id==='night_camera'
+ let textScan=id==='text_scanner',photo=id==='photo_editor',motion=id==='motion_capture',stop=id==='stop_motion',scan=id==='qr_scanner',ascii=id==='ascii_camera',mirror=id==='mirror',night=id==='night_camera'
  html('<video hidden muted autoplay playsinline></video><canvas width="640" height="480"></canvas><pre id="ascii"></pre><label>Zoom<input type="range" id="zoom" min="1" max="6" value="'+(id==='magnifier'?2:1)+'" step=".1"></label><label>Brightness<input type="range" id="bright" min=".5" max="4" value="'+(night?2.5:1)+'" step=".1"></label>')
  let v=document.querySelector('video'),c=document.querySelector('canvas'),ctx=c.getContext('2d',{willReadFrequently:true}),run=false,src=v,frames=[],previous,gray=id==='camera_scanner',angle=0,request=0,opening=false,frameJob=null,wanted=!photo,startButton,freezeButton,stopButton,halt=()=>{}
  function draw(){
@@ -51,7 +51,7 @@ function cameraTool(id){
   try{
    if(scan&&!window.jsQR)await loadLib('jsQR')
    if(t!==request||tool!==session||!toolForeground)return
-   let stream=await media({video:{facingMode:mirror?'user':'environment',width:{ideal:1280}}},true)
+   let stream=await media({video:{facingMode:mirror?'user':'environment',width:{ideal:textScan?2560:1280}}},true)
    if(t!==request||tool!==session||!toolForeground||!wanted){stream.getTracks().forEach(track=>track.stop());return}
    v.srcObject=stream;await v.play()
    if(t!==request||tool!==session||!toolForeground)return
@@ -71,18 +71,46 @@ function cameraTool(id){
  button('Add frame',()=>{if(frames.length<100)frames.push(c.toDataURL('image/jpeg',.7));notice(frames.length+' frames')})
  button('Play',()=>{wanted=false;halt();let i=0;let job=setInterval(()=>{if(i>=frames.length){clearInterval(job);return}let x=new Image();x.onload=()=>ctx.drawImage(x,0,0);x.src=frames[i++]},180);cleanup.push(()=>clearInterval(job))})
  }
- if(id==='text_scanner')button('Read English text',async()=>{wanted=false;halt();await ocr(c)})
+ if(textScan||scan){
+  const input=document.createElement('input');input.type='file';input.accept='image/*';input.hidden=true;input.id='scanImport';$('body').append(input)
+  let importSeq=0,importing=false
+  button('Import image',()=>{if(!importing)input.click()})
+  input.onchange=async()=>{let f=input.files[0];input.value='';if(!f||importing)return;let token=session,seq=++importSeq;importing=true;wanted=false;halt();let bitmap
+   try{if(f.size>25000000)throw Error('Choose an image below 25 MB');bitmap=await createImageBitmap(f);if(token!==session||seq!==importSeq||!toolForeground)return
+    let scale=Math.min(1,3200/Math.max(bitmap.width,bitmap.height),Math.sqrt(8000000/(bitmap.width*bitmap.height)));c.width=Math.round(bitmap.width*scale);c.height=Math.round(bitmap.height*scale);ctx.drawImage(bitmap,0,0,c.width,c.height)
+    if(scan){if(!window.jsQR)await loadLib('jsQR');if(token!==session||!toolForeground)return;let hit=jsQR(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height);notice(hit?hit.data:'No QR code detected',hit?'Imported QR · use Copy to save its contents':'Try a sharper or closer photo.')}
+    else await ocr(c,true)
+   }catch(e){if(token===session&&toolForeground)notice('Could not read image',e.message)}finally{bitmap?.close();if(token===session)importing=false}}
+  cleanup.push(()=>importSeq++)
+ }
+ if(textScan)button('Read English text',async()=>{if(!v.videoWidth&&!c.width)return;let canvas=c
+  if(v.srcObject&&v.videoWidth){canvas=document.createElement('canvas');let s=Math.min(1,3200/Math.max(v.videoWidth,v.videoHeight));canvas.width=Math.round(v.videoWidth*s);canvas.height=Math.round(v.videoHeight*s);canvas.getContext('2d').drawImage(v,0,0,canvas.width,canvas.height)}
+  wanted=false;halt();await ocr(canvas,true);if(canvas!==c)canvas.width=canvas.height=1})
  if(id==='camera_scanner')button('Save PDF',async()=>{if(!window.PDFLib)await loadLib('pdf-lib.min');let pdf=await PDFLib.PDFDocument.create(),img=await pdf.embedJpg(c.toDataURL('image/jpeg'));pdf.addPage([c.width,c.height]).drawImage(img,{x:0,y:0,width:c.width,height:c.height});writeFile('scan.pdf','application/pdf',new Blob([await pdf.save()]))})
  button('Save image',()=>c.toBlob(b=>writeFile('picture.jpg','image/jpeg',b),'image/jpeg',.93))
 }
 
 
-async function ocr(canvas){
- let token=session
- notice('Reading English text…')
- if(!window.Tesseract)await loadLib('tesseract.min')
- let path=new URL('vendor/',location.href).href
- let worker=await Tesseract.createWorker('eng',1,{workerPath:path+'worker.min.js',workerBlobURL:false,corePath:path+'tesseract-core-lstm.wasm.js',langPath:path.slice(0,-1),cacheMethod:'none'})
- try{let result=await worker.recognize(canvas);if(token===session)notice(result.data.text.trim()||'No text detected')}finally{worker.terminate()}
+let ocrJob=null
+async function ocr(canvas,enhance=false,onResult=null,onProgress=null){
+ if(ocrJob)return notice('Reading text…','Wait for the current scan to finish.')
+ let token=session,job={worker:null,cancelled:false};ocrJob=job
+ const cancel=()=>{job.cancelled=true;job.worker?.terminate().catch(()=>{});if(ocrJob===job)ocrJob=null}
+ cleanup.push(cancel)
+ onLive(cancel,()=>{})
+ notice('Reading English text…','Processed locally on your phone.')
+ let processed=null
+ try{
+  if(!window.Tesseract)await loadLib('tesseract.min')
+  if(job.cancelled||token!==session||!toolForeground)return
+  if(enhance&&typeof DocumentScan!=='undefined'){
+   let s=Math.min(1,2600/Math.max(canvas.width,canvas.height)),c=document.createElement('canvas');c.width=Math.round(canvas.width*s);c.height=Math.round(canvas.height*s);let ctx=c.getContext('2d');ctx.drawImage(canvas,0,0,c.width,c.height);let data=DocumentScan.enhance(ctx.getImageData(0,0,c.width,c.height),'gray');ctx.putImageData(new ImageData(data.data,data.width,data.height),0,0);processed=c
+  }
+  let path=new URL('vendor/',location.href).href
+  job.worker=await Tesseract.createWorker('eng',1,{workerPath:path+'worker.min.js',workerBlobURL:false,corePath:path+'tesseract-core-lstm.wasm.js',langPath:path.slice(0,-1),cacheMethod:'none',logger:m=>{if(!job.cancelled&&token===session&&toolForeground&&m.status==='recognizing text')(notice('Reading English text… '+Math.round(m.progress*100)+'%'),onProgress?.('Reading text… '+Math.round(m.progress*100)+'%'))}})
+  if(job.cancelled||token!==session||!toolForeground)return
+  let result=await job.worker.recognize(processed||canvas)
+  if(!job.cancelled&&token===session&&toolForeground){let t=result.data.text.trim();notice(t||'No text detected','English OCR · verify text before relying on it.');if(t&&onResult)onResult(t);else if(!t)onProgress?.('No text detected. Try a clearer scan.')}
+ }catch(e){if(!job.cancelled&&token===session&&toolForeground)(notice('Text recognition failed',e.message),onProgress?.('Text recognition failed. Try again.'))}
+ finally{if(processed)processed.width=processed.height=1;if(job.worker)await job.worker.terminate().catch(()=>{});if(ocrJob===job)ocrJob=null}
 }
-

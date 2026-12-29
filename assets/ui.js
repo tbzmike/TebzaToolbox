@@ -25,7 +25,7 @@ function render(){
  for(let k of cats){let b=document.createElement('button');b.textContent=k;if(filter===k)b.className='on';b.onclick=()=>{filter=k;render()};div.append(b)}
  const more=document.createElement('button');more.id='moreApps';more.className='more-apps-menu';more.textContent='More apps by Tebza';more.onclick=showMoreApps;div.append(more)
  const updates=document.createElement('button');updates.id='updates';updates.textContent='Check for updates';updates.onclick=()=>N.openUpdates?.();div.append(updates)
- const changes=document.createElement('button');changes.id='whatsNew';changes.textContent="What's new · 0.2.9";changes.onclick=showToolboxChanges;div.append(changes)
+ const changes=document.createElement('button');changes.id='whatsNew';changes.textContent="What's new · 0.2.10";changes.onclick=showToolboxChanges;div.append(changes)
  nav.after(div)}
  let list=filter==='Recent'?recent.map(id=>tools.find(t=>t.id===id)).filter(Boolean):tools.filter(t=>filter==='All'||t.category===filter||filter==='★ Saved'&&fav.includes(t.id))
  const synonyms={horizontal_length:'camera distance forward ground horizontal length measure',camera_scanner:'document scanner page scan paper pdf auto crop perspective',compass:'direction north',magnetic_field:'metal detector magnetometer',light_meter:'lux',spirit_level:'bubble',flashlight:'torch',air_pressure:'barometer',ruler:'measure mm',steel_sheet_mass:'weight',speed:'mph kph',statistics:'mean median average',relative_altitude:'altimeter'}
@@ -42,8 +42,8 @@ const recommendedApps=[
 ]
 function showToolboxChanges(){
  window.lastY=scrollY;leave();current=null;window.moreAppsOpen=true;N.enterTool?.('');N.read(0);app.classList.remove('usingTool');delete app.dataset.tool
- app.innerHTML='<div class="row"><button id="back">‹ Toolbox</button></div><h1>What is new · 0.2.9</h1><p>Tap a tool to try its improvements.</p><div id="changeRows"></div>'
- const rows=[['camera_scanner','Gallery import, multi-page batches and PDF export'],['photo_editor','Touch crop, rotation, flip and image adjustments'],['pdf_editor','Reorder, remove, rotate, stamp and number pages'],['audio_editor','Stereo trim, fades, gain, normalization and preview'],['gps_speedometer','Trip distance, peak and average speed, elapsed time']]
+ app.innerHTML='<div class="row"><button id="back">‹ Toolbox</button></div><h1>What is new · 0.2.10</h1><p>Tap a tool to try its improvements.</p><div id="changeRows"></div>'
+ const rows=[['camera_scanner','Sharper corners, shadow/crease suppression, optional text straightening and local OCR'],['text_scanner','Read a high-resolution camera image or import a photo'],['qr_scanner','Read QR codes from camera or gallery images'],['paint','Eraser, undo and redo; scribble pad also improved'],['step_counter','Measured stride distance, optional walking energy, accurate pause/reset']]
  for(const [id,detail] of rows){const t=tools.find(x=>x.id===id),b=document.createElement('button');b.className='more-app-card';b.innerHTML='<span class="more-app-symbol">'+svg(icons[id])+'</span><span class="more-app-copy"><span class="more-app-name">'+t.name+'</span><span class="more-app-detail">'+detail+'</span></span>';b.onclick=()=>openTool(id);$('changeRows').append(b)}
  $('back').onclick=home;scrollTo(0,0)
 }
@@ -130,17 +130,30 @@ function meter(d){
  }
  if(d>0){
  body.innerHTML='<canvas width="600" height="330"></canvas><div class="row"><button id="hold">Hold</button><button id="reset">Reset</button></div><p>'+({19:'Start walking. Counts from the first step sensor update.',102:'Reset away from metal. Only magnetic field changes are detected.',209:'Hold upright. Reset on the first edge, then rotate to the other edge.',11:'Magnetic north · keep flat and away from magnets. Move in a figure eight if unreliable.',1:'Place the phone face up. A camera bump can affect the reading.',2:'Measures magnetic field, not all metals. Keep away from magnetic cases.',106:'Relative to starting pressure. Weather changes cause drift. Reset to zero.',9:'Tilt from horizontal. Keep the phone still.',8:'Some phones report only near or far.'}[d]||'Readings depend on your phone’s sensors.')+'</p>'
- $('hold').onclick=()=>{live.hold=!live.hold;$('hold').textContent=live.hold?'Resume':'Hold';N.read(live.hold?0:d)}
- $('reset').onclick=()=>{live={points:[]};$('hold').textContent='Hold';N.read(d)}
+ $('hold').onclick=()=>{live.hold=!live.hold;if(d===19)live.stepLast=null;$('hold').textContent=live.hold?'Resume':'Hold';N.read(live.hold?0:d)}
+ if(d===19){
+  body.insertAdjacentHTML('beforeend','<label for="stepStride">Measured step length (cm)</label><input id="stepStride" inputmode="decimal" type="number" min="20" max="150" value="70"><label for="stepWeight">Body weight (kg, optional)</label><input id="stepWeight" inputmode="decimal" type="number" min="20" max="300" placeholder="For rough walking energy"><p id="stepStats">Distance: 0 m</p><p>Counts while the tool is active. Distance uses your step length; walking energy is a rough estimate, not a health measurement.</p>')
+  let stride=$('stepStride'),weight=$('stepWeight')
+  stride.value=localStorage.stepStride||'70';stride.oninput=()=>{if(stride.valueAsNumber>=20&&stride.valueAsNumber<=150)localStorage.stepStride=stride.value;stepStats(live.stepTotal||0)}
+  weight.oninput=()=>stepStats(live.stepTotal||0)
+  onLive(()=>{live.stepLast=null},()=>{live.stepLast=null})
+ }
+ $('reset').onclick=()=>{live={points:[]};$('hold').textContent='Hold';if(d===19)stepStats(0);N.read(d)}
  }
  N.read(d)
+}
+function stepStats(steps){
+ let stride=$('stepStride'),weight=$('stepWeight'),out=$('stepStats');if(!stride||!out)return
+ let k=stride.valueAsNumber,kg=weight.valueAsNumber
+ if(!(k>=20&&k<=150)){out.textContent='Enter a measured step length of 20–150 cm.';return}
+ let m=steps*k/100;out.textContent='Distance: '+(m<1000?m.toFixed(1)+' m':(m/1000).toFixed(3)+' km')+(kg>=20&&kg<=300?' · Walking energy: approx. '+(kg*m/1000*.5).toFixed(1)+' kcal':'')
 }
 function sample(d,x,y,z,a){
  if(!current||current.definition!==d||live.hold)return
  let g=h(x,y,z),v=x,u={11:'°',1:'°',9:'°',2:'µT',5:'lux',6:'hPa',106:'m',4:'°/s',10:'m/s²',8:'cm'}[d]
  if(d===21){if(x<=0)return notice('Waiting for a valid reading');u='bpm'};if(d===13)u="°C";if(d===12)u="% RH"
  if(d===101){v=g/9.80665;u="g"}
- if(d===19){if(live.initial==null)live.initial=x;v=x-live.initial;u="steps since first reading"}
+ if(d===19){if(!Number.isFinite(x)||x<0)return;live.stepTotal=live.stepTotal||0;if(live.stepLast!=null&&x>=live.stepLast)live.stepTotal+=x-live.stepLast;live.stepLast=x;v=live.stepTotal;u="steps";stepStats(v)}
  if(d===110){v=g;u="m/s²"}
  if(d===102){if(!live.ref)live.ref=g;v=g-live.ref;u="µT change"}
  if(d===109){v=Math.atan2(x,y)*180/pi;u="°"}
