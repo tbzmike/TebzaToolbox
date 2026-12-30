@@ -1,0 +1,90 @@
+name: Toolbox 0.2.12 PDF, scanner and Daily quality verification
+on:
+  push:
+    branches: ['verify/toolbox-0.2.12-quality']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        run: |
+          pip install playwright pillow numpy pymupdf
+          python -m playwright install --with-deps chromium
+          echo "CHROME=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Local browser streaming transport and numeric regressions
+        run: |
+          mkdir -p /tmp/toolbox-transfer-classes
+          javac -d /tmp/toolbox-transfer-classes LocalTransfer.java LocalTransferTest.java
+          java -cp /tmp/toolbox-transfer-classes za.co.tebza.toolbox.LocalTransferTest
+          node test.js
+          node document_test.js
+          node horizontal_test.js
+          node everyday_test.js
+      - name: All tool routes, existing regressions and independent new quality checks
+        run: |
+          python test.py
+          python quality_test.py
+          python utility_upgrade_test.py
+          python document_ui_test.py
+          python scanner_portrait_test.py
+          python horizontal_ui_test.py
+          python live_entry_test.py
+          python experience_test.py
+          python recommendations_test.py
+          python document_realistic_test.py
+          python scanner_quality_test.py
+          python scanner_crossfold_test.py
+          python scanner_ui_v0210_test.py
+          python quality_v0212_test.py
+          python everyday_ui_test.py
+          MOCK_PEER=1 python transfer_test.py
+          python transfer_test.py
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android 36 build tools
+        run: |
+          manager=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+          "$manager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Verify exact signed candidate and isolated instrumentation
+        run: bash ci/prepare.sh
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual Android camera, native PDF renderer, utilities, signed upgrade
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back emulated -camera-front emulated
+          script: bash ci/run.sh
+      - name: Save verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbox-quality-logs-${{ matrix.api }}
+          path: runtime/*.txt
