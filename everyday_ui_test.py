@@ -46,7 +46,7 @@ with sync_playwright() as p:
  a.select_option('#ed-ub','L');assert a.locator('#answer').inner_text()=='Check values'
  a.evaluate("openTool('loan_payment')");a.select_option('#ed-currency','ZAR');a.fill('#ed-principal','12000');a.fill('#ed-rate','10');a.fill('#ed-months','24');a.fill('#ed-extra','0')
  assert a.locator('tbody tr').count()==12;a.get_by_role('button',name='Show all 24 rows').click();assert a.locator('tbody tr').count()==24
- a.get_by_role('button',name='Export CSV',exact=True).click();a.wait_for_function("savedFiles.some(f=>f.name==='loan-amortization.csv')")
+ a.get_by_role('button',name='Export CSV',exact=True).click();a.wait_for_function("()=>savedFiles.some(f=>f.name==='loan-amortization.csv')")
  doc=a.evaluate("savedFiles.find(f=>f.name==='loan-amortization.csv').b");table=list(csv.reader(io.StringIO(base64.b64decode(doc).decode())))
  assert table[0]==['Month','Payment','Principal','Interest','Balance'];assert len(table)==25;assert table[-1][-1].replace(',','.')=='R0.00'
  a.fill('#ed-extra','800');assert a.locator('tbody tr').count()<12
