@@ -1,4 +1,4 @@
-name: Toolbox 0.2.13 native download verification
+name: Toolbox 0.2.13 native download verification (final candidate)
 on:
   push:
     branches: ['verify/toolbox-0.2.13-updater-stage']
@@ -104,5 +104,5 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           git commit -m 'Tebza Toolbox 0.2.13: automatic in-app updates'
-          git push origin HEAD:refs/heads/verify/toolbox-0.2.13-source
+          git push origin HEAD:refs/heads/verify/toolbox-0.2.13-final-source
           git rev-parse HEAD
