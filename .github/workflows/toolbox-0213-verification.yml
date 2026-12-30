@@ -1,0 +1,108 @@
+name: Toolbox 0.2.13 native download verification
+on:
+  push:
+    branches: ['verify/toolbox-0.2.13-updater-stage']
+    paths: ['.github/workflows/toolbox-0213-verification.yml']
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash verification/restore.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify actual stable release and every download edge case
+        run: |
+          mkdir -p /tmp/update
+          curl -fsSL --retry 2 https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o /tmp/update/json.jar
+          curl -fsSL --retry 2 https://api.github.com/repos/tbzmike/TebzaToolbox/releases/latest -o /tmp/update/latest.json
+          javac -cp /tmp/update/json.jar -d /tmp/update ReleasePolicy.java ReleaseMetadata.java UpdateTransfer.java UpdatePolicyTest.java UpdateTransferTest.java
+          java -cp /tmp/update:/tmp/update/json.jar za.co.tebza.toolbox.UpdatePolicyTest
+          java -cp /tmp/update:/tmp/update/json.jar za.co.tebza.toolbox.UpdateTransferTest /tmp/update/latest.json
+      - name: Existing browser route and utilities regressions
+        run: |
+          pip install playwright pillow numpy pymupdf
+          python -m playwright install --with-deps chromium
+          export CHROME=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python test.py
+          python updates_ui_test.py
+          python quality_v0212_test.py
+          python everyday_ui_test.py
+          node everyday_test.js
+          node document_test.js
+          node horizontal_test.js
+          MOCK_PEER=1 python transfer_test.py
+          python transfer_test.py
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35,36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash verification/restore.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Android build tools
+        run: |
+          manager=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+          "$manager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Verify exact signed candidate and compile real tests
+        run: bash verification/prepare.sh
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual Android jobs, download, install, upgrade and utilities
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back emulated -camera-front emulated
+          script: bash verification/run.sh
+      - name: Save verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-logs-${{ matrix.api }}
+          path: runtime/*.txt
+  source:
+    needs: [host, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply only exact verified source delta to stable base and checkpoint
+        run: |
+          cp verification/restore.sh /tmp/restore.sh
+          cp verification/source-patch.b64 /tmp/source-patch.b64
+          git checkout --detach e13f91b26ef84be56715cf3d0bc36ad8f1f4e919
+          mkdir -p verification
+          cp /tmp/source-patch.b64 verification/source-patch.b64
+          bash /tmp/restore.sh
+          rm -rf verification
+          git config user.name 'Tebza Toolbox verification'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Tebza Toolbox 0.2.13: automatic in-app updates'
+          git push origin HEAD:refs/heads/verify/toolbox-0.2.13-source
+          git rev-parse HEAD
