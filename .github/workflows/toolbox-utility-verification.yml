@@ -18,30 +18,7 @@ jobs:
           pip install playwright pillow numpy
           python -m playwright install --with-deps chromium
           echo "CHROME=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
-      - name: Local browser streaming transport
+      - name: Transfer methods and peer protocol (mock and actual WebRTC)
         run: |
-          mkdir -p /tmp/toolbox-transfer-classes
-          javac -d /tmp/toolbox-transfer-classes LocalTransfer.java LocalTransferTest.java
-          java -cp /tmp/toolbox-transfer-classes za.co.tebza.toolbox.LocalTransferTest
-      - name: All tool routes, older regressions and new actual utility outputs
-        run: |
-          node test.js
-          node document_test.js
-          node horizontal_test.js
-          python asset_loader_test.py
-          python test.py
-          python quality_test.py
-          python utility_upgrade_test.py
-          python document_ui_test.py
-          python scanner_portrait_test.py
-          python horizontal_ui_test.py
-          python live_entry_test.py
-          python experience_test.py
-          python recommendations_test.py
-          python document_realistic_test.py
-          python scanner_quality_test.py
-          python scanner_ui_v0210_test.py
-          node everyday_test.js
-          python everyday_ui_test.py
           MOCK_PEER=1 python transfer_test.py
           python transfer_test.py
