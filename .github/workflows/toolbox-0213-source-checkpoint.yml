@@ -1,0 +1,47 @@
+name: Checkpoint verified Toolbox 0.2.13 release source
+on:
+  push:
+    branches: ['verify/toolbox-0.2.13-updater-stage']
+    paths: ['.github/workflows/toolbox-0213-source-checkpoint.yml']
+permissions:
+  contents: write
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require successful verification gates and exact source base
+        run: |
+          set -euo pipefail
+          gh api repos/tbzmike/TebzaToolbox/actions/runs/52769015223/jobs > /tmp/jobs.json
+          python - <<'PY'
+          import json
+          js=json.load(open('/tmp/jobs.json'))['jobs']
+          for name in ['host','android (35)','android (36)']:
+              j=next(j for j in js if j['name']==name)
+              assert j['conclusion']=='success',j
+          print('PASS all three actual verification jobs')
+          PY
+          test "$(gh api repos/tbzmike/TebzaToolbox/git/ref/heads/main --jq .object.sha)" = e13f91b26ef84be56715cf3d0bc36ad8f1f4e919
+      - name: Apply exactly verified source delta and verification record
+        run: |
+          set -euo pipefail
+          cp verification/restore.sh /tmp/restore.sh
+          cp verification/source-patch.b64 /tmp/source-patch.b64
+          cp verification/TOOLBOX_0_2_13_VERIFICATION.md /tmp/TOOLBOX_0_2_13_VERIFICATION.md
+          git checkout --detach e13f91b26ef84be56715cf3d0bc36ad8f1f4e919
+          mkdir -p verification
+          cp /tmp/source-patch.b64 verification/source-patch.b64
+          bash /tmp/restore.sh
+          rm -rf verification
+          cp /tmp/TOOLBOX_0_2_13_VERIFICATION.md .
+          git config user.name 'Tebza Toolbox verification'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Tebza Toolbox 0.2.13: verified automatic in-app updates'
+          git push origin HEAD:refs/heads/verify/toolbox-0.2.13-release-source
+          git rev-parse HEAD
