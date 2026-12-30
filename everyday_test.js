@@ -1,0 +1,71 @@
+const assert=require('node:assert/strict'),E=require('./assets/everyday'),T=require('./assets/tools').tools;
+const ids=T.filter(t=>t.category==='Everyday').map(t=>t.id);
+assert.equal(ids.length,31);assert.deepEqual(Object.keys(E.schema).sort(),ids.sort());
+let modes=0;
+for(const [id,config] of Object.entries(E.schema))for(const [mode,s] of Object.entries(config.modes)){
+ modes++;let vals=Object.fromEntries(s.fields.map(f=>[f.id,f.example]));let r=E.calculate(id,mode,vals);
+ assert(r?.value&&r.metrics.length>=2&&r.explanation, id+'/'+mode);assert(!/NaN|Infinity/.test(JSON.stringify(r)));
+ let first=s.fields.find(f=>f.type==='number'&&!f.optional);assert.equal(E.calculate(id,mode,{...vals,[first.id]:''}),null,id);
+ assert.throws(()=>E.calculate(id,mode,{...vals,[first.id]:first.max+1}),Error,id);
+}
+const calc=(id,mode,v)=>E.calculate(id,mode,v,'ZAR'), val=(id,mode,v)=>calc(id,mode,v).value;
+function metric(r,k){return r.metrics.find(x=>x.label===k)?.value}
+function numeric(s){return (s.startsWith('−')||s.startsWith('-')?-1:1)*Number(s.replace('−','').replace(/^[A-Z]+\s*/,'').replace(',','.').match(/\d+(\.\d+)?(?:e[+-]?\d+)?/i)[0])}
+function near(a,b,eps=0.01000001){assert(Math.abs(a-b)<=eps,a+' ≠ '+b)}
+assert.equal(val('percentage','part',{pct:15,value:200}),'30');
+assert.equal(val('percentage_change','compare',{old:-20,new:10}),'150 %');
+assert.throws(()=>calc('percentage_change','compare',{old:0,new:10}),/zero/);
+assert.equal(val('find_percentage','ratio',{part:10,total:40}),'25 %');
+assert.throws(()=>calc('find_percentage','ratio',{part:1,total:0}),/zero/);
+near(numeric(val('discount','stack',{price:100,pct:20,second:10,qty:1})),72);
+near(numeric(val('discount','single',{price:100,pct:100,qty:3})),0);
+assert.throws(()=>calc('discount','single',{price:100,pct:101,qty:1}));
+for(let rate of [0,15,20]){let gross=numeric(val('vat','add',{price:120,rate,qty:3}));near(gross,360*(1+rate/100));near(numeric(val('remove_vat','remove',{price:gross,rate,qty:1})),360)}
+let split=calc('split_bill','equal',{bill:10,people:3,tip:0});assert.equal(metric(split,'Exact split').replaceAll(',','.'),'1 × R3.34; 2 × R3.33');
+assert.equal(metric(E.calculate('split_bill','equal',{bill:10,people:3,tip:0},'JPY'),'Exact split'),'1 × JPY 4; 2 × JPY 3');
+assert.throws(()=>calc('split_bill','equal',{bill:10,people:2.2,tip:0}));
+near(numeric(val('unit_price','unit',{price:20,qty:500,unit:'g'})),40);
+let cp=calc('compare_prices','compare',{a:30,qa:500,b:50,qb:1,ua:'g',ub:'kg'});assert.equal(cp.label,'Pack B is cheaper');near(numeric(metric(cp,'Relative saving')),16.6667);
+assert.throws(()=>calc('compare_prices','compare',{a:30,qa:500,b:50,qb:1,ua:'g',ub:'L'}),/compatible/);
+near(numeric(val('overtime_pay','hours',{rate:100,hours:8,mult:1.5})),1200);
+near(numeric(val('shift_allowance','percent',{rate:100,hours:8,pct:23,shifts:5})),920);
+near(numeric(val('monthly_budget','summary',{income:500,fixed:400,other:150,savings:0})),-50);
+assert.equal(val('savings_goal','time',{goal:100,saved:150,monthly:0}),'0 months');
+assert.throws(()=>calc('savings_goal','time',{goal:100,saved:0,monthly:0}),/positive/);
+near(numeric(val('savings_goal','required',{goal:100,saved:0,months:3})),33.34);
+near(numeric(val('compound_growth','annual',{initial:100,rate:-10,years:2})),81);
+near(numeric(val('compound_growth','recurring',{initial:100,rate:0,years:2,monthly:20})),580);
+near(numeric(val('simple_interest','years',{principal:1000,rate:10,years:3})),300);
+let l=calc('loan_payment','repayment',{principal:12000,rate:0,months:12,extra:0});
+near(numeric(l.value),1000);assert.equal(l.table.data.length,12);assert.equal(l.table.data.at(-1).at(-1).replace(',','.'),'R0.00');
+let extra=calc('loan_payment','repayment',{principal:12000,rate:10,months:12,extra:250});
+assert(extra.table.data.length<12);near(numeric(extra.table.data.at(-1).at(-1)),0);
+let roundTotal=extra.table.data.reduce((a,v)=>a+numeric(v[2]),0);near(roundTotal,12000,.12);
+assert(numeric(metric(extra,'Interest saved'))>0);
+near(numeric(val('profit_margin','actual',{cost:120,price:100})),-20);
+near(numeric(val('profit_margin','target',{cost:80,margin:20})),100);
+near(numeric(val('markup','price',{cost:80,pct:25})),100);
+near(numeric(val('break_even','units',{fixed:500,price:25,variable:15,target:100})),60);
+assert.throws(()=>calc('break_even','units',{fixed:500,price:10,variable:10,target:0}));
+near(numeric(val('exchange_rate','rate',{amount:100,rate:0.5,source:'ZAR',target:'USD',fee:10})),45);
+near(numeric(val('exchange_rate','reverse',{amount:100,rate:0.5,source:'USD',target:'ZAR',fee:10})),180);
+near(numeric(val('fuel_cost','trip',{distance:100,consumption:7,price:20,trips:2,direction:'Return trip'})),560);
+let tr=calc('trip_time','plan',{distance:120,speed:80,stops:60,departure:'23:00'});assert.equal(tr.value,'2h 30m 0s');assert.equal(metric(tr,'Estimated arrival'),'01:30 (+1 day)');
+near(numeric(val('average_speed','two',{a:60,ta:60,b:60,tb:30})),80);
+assert.equal(val('running_pace','measured',{distance:5,minutes:29,seconds:30}),'5:54 /km');
+assert.equal(val('running_pace','target',{distance:10,minutes:5,seconds:30}),'55m 0s');
+assert.equal(val('download_time','estimate',{size:100,speed:10,unit:'MB',eff:100}),'1m 20s');
+assert.equal(val('download_time','estimate',{size:100,speed:10,unit:'MB',eff:50}),'2m 40s');
+assert.equal(val('electricity_cost','cost',{watts:1000,hours:2,days:30,tariff:3,count:1}).replace(',','.'),'R180.00');
+assert.throws(()=>calc('electricity_cost','cost',{watts:1000,hours:25,days:30,tariff:3,count:1}));
+assert.equal(val('battery_runtime','wh',{wh:60,load:12,eff:85}),'4h 15m 0s');
+assert.equal(val('battery_energy','mah',{mah:5000,volts:3.7}),'18.5 Wh');
+assert.equal(val('battery_energy','wh',{wh:18.5,volts:3.7}),'5000 mAh');
+assert.equal(val('dc_power','power',{volts:12,amps:2}),'24 W');
+assert.equal(val('dc_power','current',{watts:24,volts:12}),'2 A');
+assert.equal(val('ohms_law','vr',{volts:12,ohms:6}),'2 A');
+assert.throws(()=>calc('ohms_law','vr',{volts:12,ohms:0}));
+assert.equal(val('parallel_resistance','branches',{r1:10,r2:10,r3:'',r4:''}),'5 Ω');
+assert.equal(val('parallel_resistance','branches',{r1:0,r2:10,r3:'',r4:''}),'0 Ω');
+assert.equal(val('parallel_resistance','equal',{r:100,count:4}),'25 Ω');
+console.log('PASS 31 matching routes, '+modes+' modes, all examples and required/range validation; independent numeric/edge-case calculations for every tool.');

@@ -11,12 +11,13 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 public class Main extends Activity implements SensorEventListener {
- WebView w; SensorManager sm; CameraManager cm; String lamp; int mode; volatile boolean active;boolean visible,routeReady,sensorAsk,gpsWanted,gpsAsk,gpsRegistered,torchAfterGrant;
+ WebView w; TransferController transfer; SensorManager sm; CameraManager cm; String lamp; int mode; volatile boolean active;boolean visible,routeReady,sensorAsk,gpsWanted,gpsAsk,gpsRegistered,torchAfterGrant;
  volatile String toolId="";volatile long toolGeneration;int permissionCode;long permissionGeneration,pendingGeneration;String btAfterGrant;long btGeneration;
  void js(String s){if(w!=null)w.evaluateJavascript(s,null);}
  void note(String s){js("notice("+JSONObject.quote(s)+")");}
  public void onCreate(Bundle b){
   super.onCreate(b);
+  transfer=new TransferController(this);
   UpdateWatch.channel(this);UpdateWatch.ensureScheduled(this);
   sm=getSystemService(SensorManager.class);cm=getSystemService(CameraManager.class);
   configure();w=new WebView(this);chrome();android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(w);setContentView(root);
@@ -40,8 +41,9 @@ public class Main extends Activity implements SensorEventListener {
   w.addJavascriptInterface(new Bridge(),"Native");w.loadUrl(getSharedPreferences("state",0).contains("old")?"https://toolbox.invalid/index.html":"file:///android_asset/migrate.html");
  }
  void route(){
-  Intent i=getIntent();String c=i.getComponent().getClassName(),id="";
-  if(c.startsWith(getPackageName()+".tool."))id=c.substring(c.lastIndexOf('.')+1);
+  Intent i=getIntent();String c=i.getComponent()==null?"":i.getComponent().getClassName(),id="";
+  if(TransferController.shareAction(i)){id="file_transfer";transfer.incoming(i);}
+  else if(c.startsWith(getPackageName()+".tool."))id=c.substring(c.lastIndexOf('.')+1);
   else if(i.getData()!=null && "tebzatools".equals(i.getScheme()) && "open".equals(i.getData().getHost()))id=i.getData().getLastPathSegment();
   routeReady=true;js("openTool("+JSONObject.quote(id)+")");
   if(id.isEmpty())maybePromptUpdates();
@@ -97,6 +99,7 @@ public class Main extends Activity implements SensorEventListener {
  }
  public void onActivityResult(int code,int result,Intent data){
   super.onActivityResult(code,result,data);
+  if(transfer.result(code,result,data))return;
   if(code==40&&result==RESULT_OK&&data!=null)startForegroundService(new Intent(this,Capture.class).putExtra("result",data));
   if(code==24&&picker!=null){
    java.util.ArrayList<android.net.Uri> files=new java.util.ArrayList<>();
@@ -160,8 +163,10 @@ public class Main extends Activity implements SensorEventListener {
  }
  class Bridge {
   @JavascriptInterface public void enterTool(String id){
-   if(id==null||!id.matches("[a-z0-9_]{0,80}"))return;toolId=id;long token=++toolGeneration;runOnUiThread(()->{if(token!=toolGeneration)return;gpsWanted=false;gpsAsk=false;sensorAsk=false;torchAfterGrant=false;btAfterGrant=null;stop();mode=0;if(pending!=null&&pendingGeneration!=token){pending.deny();pending=null;}if(id.isEmpty())maybePromptUpdates();});
+   if(id==null||!id.matches("[a-z0-9_]{0,80}"))return;toolId=id;long token=++toolGeneration;runOnUiThread(()->{if(token!=toolGeneration)return;gpsWanted=false;gpsAsk=false;sensorAsk=false;torchAfterGrant=false;btAfterGrant=null;stop();mode=0;if(pending!=null&&pendingGeneration!=token){pending.deny();pending=null;}if("file_transfer".equals(id))transfer.enter();else transfer.close();if(id.isEmpty())maybePromptUpdates();});
   }
+  @JavascriptInterface public String transferStatus(){return "file_transfer".equals(toolId)?transfer.state():"{}";}
+  @JavascriptInterface public void transferAction(String op,String arg){long token=toolGeneration;runOnUiThread(()->{if(token==toolGeneration&&"file_transfer".equals(toolId))transfer.action(op,arg);});}
   @JavascriptInterface public void openUpdates(){runOnUiThread(()->{if(active&&!isFinishing())startActivity(new Intent(Main.this,UpdatesActivity.class));});}
   @JavascriptInterface public void openRecommendation(String id){
    final String url;
@@ -228,10 +233,10 @@ public class Main extends Activity implements SensorEventListener {
   if(lamp!=null){try{cm.setTorchMode(lamp,false);}catch(Exception e){}lamp=null;note("Off");}
  }
  public void onStart(){super.onStart();visible=true;}
- public void onPause(){active=false;stop();if(permissionCode==0&&picker==null&&output==null)js("setToolForeground(false)");else if(permissionCode==0)js("if(liveLifecycle.length||peerVisibility)setToolForeground(false)");super.onPause();}
- public void onStop(){visible=false;super.onStop();if(picker==null&&output==null)js("setToolForeground(false)");else js("if(liveLifecycle.length||peerVisibility)setToolForeground(false)");}
+ public void onPause(){active=false;transfer.pause();stop();if(permissionCode==0&&picker==null&&output==null)js("setToolForeground(false)");else if(permissionCode==0)js("if(liveLifecycle.length||peerVisibility)setToolForeground(false)");super.onPause();}
+ public void onStop(){visible=false;transfer.stop();super.onStop();if(picker==null&&output==null)js("setToolForeground(false)");else js("if(liveLifecycle.length||peerVisibility)setToolForeground(false)");}
  public void onResume(){super.onResume();active=true;start(false);if(gpsWanted)locate();if(torchAfterGrant){torchAfterGrant=false;toggleTorch();}resumeBluetooth();js("if(typeof setToolForeground==='function')setToolForeground(true)");}
- public void onDestroy(){active=false;visible=false;stop();if(w!=null){w.destroy();w=null;}super.onDestroy();}
+ public void onDestroy(){active=false;visible=false;transfer.destroy();stop();if(w!=null){w.destroy();w=null;}super.onDestroy();}
  void start(boolean explicit){
   if(mode==-1){
    Intent i=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));

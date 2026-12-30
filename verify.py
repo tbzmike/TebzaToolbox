@@ -34,7 +34,9 @@ with sync_playwright() as p:
  a.evaluate("""()=>{let c=document.querySelector('canvas'),x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,640,480);x.fillStyle='black';x.font='54px sans-serif';x.fillText('Tebza Toolbox',30,200);ocr(c)}""")
  a.wait_for_timeout(2500);print('OCR',a.inner_text('#answer'))
  g=new()
- for page in (a,g):page.evaluate("openTool('file_transfer')")
+ for page in (a,g):
+  page.evaluate("openTool('file_transfer')");page.get_by_role("button",name="Toolbox-to-Toolbox",exact=True).click()
+ a.set_input_files('#share',{'name':'sample.txt','mimeType':'text/plain','buffer':b'Tebza'})
  tap('Create offer')
  a.wait_for_timeout(3800)
  g.fill('#signal',a.evaluate('copied'))
@@ -42,8 +44,7 @@ with sync_playwright() as p:
  g.wait_for_timeout(3800)
  a.fill('#signal',g.evaluate('copied'));tap('Finish')
  a.wait_for_timeout(3000);print('ICE',a.evaluate('JSON.parse(copied).sdp.split("candidate:").length'),g.evaluate('JSON.parse(copied).sdp.split("candidate:").length'));print('paired',a.inner_text('#answer'),g.inner_text('#answer'))
- a.set_input_files('#share',{'name':'sample.txt','mimeType':'text/plain','buffer':b'Tebza'})
- tap('Send');g.wait_for_timeout(400);print(g.inner_text('#answer'))
+ tap('Send');g.get_by_role('button',name='Accept file',exact=True).click();g.wait_for_function("!document.getElementById('peerSave').disabled");print(g.inner_text('#answer'))
  g.get_by_text('Save received file',exact=True).click();g.wait_for_timeout(200);assert g.evaluate("window.file==='VGViemE='")
  for id in ['walkie_talkie','wifi_call','music_group','ip_camera','device_control']:
   for page in (a,g):page.evaluate("window.copied='';openTool('%s')"%id)

@@ -12,7 +12,9 @@ with sync_playwright() as p:
  openTool(t.id)
  if(current.id!==t.id||document.querySelector("h1").textContent!==t.name)throw Error(t.id)
  let d=t.definition
- if(Array.isArray(d)){
+ if(t.category==='Everyday'){
+ [...document.querySelectorAll('#body button')].find(b=>b.textContent==='Try an example').click()
+ }else if(Array.isArray(d)){
  let inputs=[...document.querySelectorAll('#body input')]
  inputs.forEach((e,i)=>e.value=t.id==='break_even'?[100,5,2][i]:3)
  $('body').oninput()

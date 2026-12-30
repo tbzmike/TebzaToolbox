@@ -1,5 +1,6 @@
 
 function connectTool(id){
+ if(id==="file_transfer")return fileTransferTool()
  let video=['ip_camera','device_control'].includes(id),voice=['walkie_talkie','wifi_call'].includes(id),music=id==='music_group'
  html('<p>Two phones on the same WiFi. Both keep this screen open. Share codes privately with a trusted person. Keep the tool open. Camera and microphone pause in the background.</p><video autoplay playsinline controls></video><p>1. Host creates an offer. Send the copied code to the other phone.</p><textarea id="signal" placeholder="Paste a code here"></textarea><div id="setup"></div><p>2. Guest pastes offer and creates an answer. Send it back. Host pastes answer and taps Finish.</p><div id="actions"></div>')
  let pc,dc,local,file,name,size,parts=[],received=0,host,v=document.querySelector('video'),token=session

@@ -1,0 +1,35 @@
+.transfer-intro h2{font-size:21px;letter-spacing:-.5px;margin:8px 0 5px}
+.transfer-intro p,.transfer-card p{margin:5px 0 12px;line-height:1.5}
+.transfer-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;overflow:hidden}
+.transfer-card h3{margin:0 0 7px}
+.transfer-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.transfer-heading p{font-size:13px;margin:0 0 8px}
+.transfer-file{border-top:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:10px 0}
+.transfer-file>div{flex:1;min-width:0}
+.transfer-file b{font-size:14px;color:var(--fg);overflow-wrap:anywhere;margin:0 0 3px}
+.transfer-file span,.transfer-subtle{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.transfer-file button{padding:8px;font-size:12px}
+.transfer-badges{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.transfer-badges span{font-size:12px;background:var(--pill);padding:5px 8px;border-radius:14px;color:var(--muted)}
+.transfer-wide{width:100%;margin-left:0!important;margin-right:0!important}
+.transfer-check{display:flex;align-items:flex-start;gap:9px;color:var(--muted);font-size:13px;line-height:1.4;margin:12px 0}
+.transfer-check input{margin:4px 0 0;flex:none}
+#transferUrl{font-size:12px;overflow-wrap:anywhere}
+#transferQRBox{text-align:center}
+#transferQRBox img{background:white;padding:8px;max-width:100%;image-rendering:pixelated}
+#transferNative [hidden],#transferPeerPanel[hidden],#transferPeerPanel [hidden]{display:none!important}
+#peerProgress,#transferCopyBar{width:100%;height:12px;margin:12px 0 3px;accent-color:var(--pop)}
+#transferNative button:disabled,#transferPeerPanel button:disabled{opacity:.43}
+#transferPeerPanel #signal{height:100px}
+@media(max-width:360px){.transfer-file{flex-wrap:wrap}.transfer-file>div{flex:1 1 100%}}
+.transfer-selection{margin-top:8px;padding:12px 14px}
+.transfer-selection #transferClear{font-size:12px;min-height:32px;margin-top:6px}
+#transferMessage{font-size:12px;margin:7px 0 0;color:var(--muted);overflow-wrap:anywhere}
+.transfer-method-title{font-size:16px!important;margin:16px 0 7px!important}
+.transfer-method-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.transfer-method-tabs button{margin:0!important;padding:9px 5px;line-height:1.25;min-height:70px;font-size:12px!important;white-space:normal}
+.transfer-method-tabs span{display:block;font-size:25px;font-weight:600;margin-bottom:4px}
+.transfer-card details{margin-top:8px}
+.transfer-card summary{font-size:13px;color:var(--muted);cursor:pointer;padding:4px 0}
+#app[data-tool="file_transfer"]>section,#app[data-tool="file_transfer"] #copy{display:none}
+#app[data-tool="file_transfer"]>.hint{display:none}

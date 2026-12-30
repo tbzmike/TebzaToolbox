@@ -25,3 +25,6 @@ Implemented a bounded local batch document scanner with gallery imports; non-des
 
 ## 0.2.10 refinement
 Higher-resolution border refinement, local lighting/crease suppression, optional conservative text curvature correction and OCR from corrected scans; local gallery OCR and QR imports, paint undo/redo/eraser and step-distance estimates. Full barcode, Office OOXML, PDF freehand annotation, billing and physical hardware calibration remain separate gaps.
+
+### 0.2.11 scope refinement
+The app's actual Everyday category contains 31 calculation tools, distinct from Daily (timers, notes, drawing, etc.). All 31 now have dedicated offline workbenches. The File Transfer utility uses system share recipients, native streamed local browser downloads, incoming share review, and a direct peer protocol. The system's Quick Share and other recipient apps retain their own compatibility, limits and device UI. This is not a claim of parity with every independent Android transfer application.

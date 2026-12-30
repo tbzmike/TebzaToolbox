@@ -41,7 +41,7 @@ const advice={
  battery_monitor:'Battery readings are updated when you open this tool.',
  network_speed:'These are current downloads and uploads across the phone, not a speed test.',
  wifi_signal:'A stronger signal is closer to zero. Link speed is between your phone and the router.',
- file_transfer:'Choose the same tool on both phones. Connect before sending a file.',
+ file_transfer:'Choose files and a transfer method. Quick Share and Bluetooth appear in Android’s share sheet when supported.',
  calculator:'Enter a calculation and tap =. Tap any previous answer to use it again.'
 }
 function readyTool(t){
@@ -87,7 +87,7 @@ function readyTool(t){
   let refresh=()=>{localStorage['unit.'+id]=JSON.stringify([from.selectedIndex,to.selectedIndex]);area.oninput()}
   from.onchange=to.onchange=refresh;$('swap').addEventListener('click',refresh);refresh()
  }
- if(Array.isArray(d)||area.querySelector('label input[type=number]')&&id.endsWith('_estimate')){
+ if(t.category!=='Everyday'&&(Array.isArray(d)||area.querySelector('label input[type=number]')&&id.endsWith('_estimate'))){
   let inputs=Array.from(area.querySelectorAll('input'))
   const examples={steel_sheet_mass:[6,1,2],cut_list:[6000,2900,2],concrete_volume:[5,4,100,5],tiles:[14,600,600,10],paint_quantity:[40,2,10],discount:[500,20],split_bill:[450,3,10],fuel_cost:[120,7,22],trip_time:[120,80],loan_payment:[12000,10,12],break_even:[500,25,15],reject_rate:[2,100],triangle:[3,4,5],right_triangle:[3,4],slope:[1,5],running_pace:[5,30],savings_goal:[5000,1500,500],monthly_budget:[12000,5000,3000],electricity_cost:[1000,2,30,3],energy:[1],height_estimate:[10,30,1.6],distance_estimate:[1.6,30]}
   let example=examples[id]||[10,5,3,2]
