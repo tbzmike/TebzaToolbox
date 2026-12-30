@@ -29,5 +29,5 @@ Higher-resolution border refinement, local lighting/crease suppression, optional
 ### 0.2.11 scope refinement
 The app's actual Everyday category contains 31 calculation tools, distinct from Daily (timers, notes, drawing, etc.). All 31 now have dedicated offline workbenches. The File Transfer utility uses system share recipients, native streamed local browser downloads, incoming share review, and a direct peer protocol. The system's Quick Share and other recipient apps retain their own compatibility, limits and device UI. This is not a claim of parity with every independent Android transfer application.
 
-### 0.2.12 candidate refinements
+### 0.2.12 refinements
 Adds actual visual freehand, highlight, box and text marks to copied PDF pages, daily local workspaces, reference angle calibration and improved scanner crop/review controls. PDF marks are flattened into a copy; no redaction or editable native annotation object claim. Office format editing, real barcode spectrum, billing and physical sensor accuracy are still separate work.
