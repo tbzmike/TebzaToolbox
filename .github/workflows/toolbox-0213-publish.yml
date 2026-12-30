@@ -1,0 +1,99 @@
+name: Promote verified Toolbox 0.2.13
+on:
+  push:
+    branches: ['release-promotion/toolbox-v0.2.13']
+permissions:
+  contents: write
+concurrency:
+  group: toolbox-v0.2.13-promotion
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'tbzmike/TebzaToolbox' && github.ref == 'refs/heads/release-promotion/toolbox-v0.2.13'
+    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: tbzmike/TebzaToolbox
+      BASE: e13f91b26ef84be56715cf3d0bc36ad8f1f4e919
+      TARGET: 6cb504aaf2de25419476ec88472c0e07b083ca82
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct exact privately delivered files and compare source Git tree
+        run: |
+          set -euo pipefail
+          mkdir -p release-input release-out check-out
+          curl -fsSL --retry 3 --max-time 90 https://github.com/tbzmike/TebzaToolbox/releases/download/v0.2.12/TebzaToolbox-0.2.12.apk -o release-input/base.apk
+          curl -fsSL --retry 3 --max-time 90 https://github.com/tbzmike/TebzaToolbox/releases/download/v0.2.12/TebzaToolbox-0.2.12-source.zip -o release-input/base.zip
+          gh api "repos/$GH_REPO/git/trees/$TARGET?recursive=1" > release-input/tree.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,zlib,json,hashlib,zipfile
+          root=Path('release-input');out=Path('release-out')
+          cases=[
+            ('base.apk','4bc90e0c41a50611f526edee129bfe5ca2f880e0ab72696b7d7ca8d3e87edd43',Path('promotion/apk.delta.b64').read_text(),'TebzaToolbox-0.2.13.apk','7861ba72222f1bc3c20e7f2c3208190fda97a8b94d88c76581e79e8904fb3bf8'),
+            ('base.zip','01159ed8a98747949651dabee2168eaea8cb7d11619e4e92a02678c048b2edb0',''.join(p.read_text() for p in sorted(Path('promotion').glob('source-*.b64'))),'TebzaToolbox-0.2.13-source.zip','35e315b00cd1a936b75170ae748670d463ad43d423ae4e339eb6017e6b564835')]
+          for old,bh,delta,new,nh in cases:
+              b=(root/old).read_bytes();assert hashlib.sha256(b).hexdigest()==bh
+              ops=json.loads(zlib.decompress(base64.b64decode(delta)))
+              result=b''.join(b[x[1]:x[1]+x[2]] if x[0]=='c' else base64.b64decode(x[1]) for x in ops)
+              assert hashlib.sha256(result).hexdigest()==nh
+              (out/new).write_bytes(result)
+              with zipfile.ZipFile(out/new) as z: assert z.testzip() is None
+              print('PASS exact privately delivered bytes and CRC',new,len(result),nh)
+          j=json.loads((root/'tree.json').read_text());assert not j['truncated']
+          tree={x['path']:x['sha'] for x in j['tree'] if x['type']=='blob'}
+          with zipfile.ZipFile(out/'TebzaToolbox-0.2.13-source.zip') as z:
+            assert set(z.namelist())==set(tree) and len(tree)==294
+            assert all(hashlib.sha1(b'blob '+str(len(z.read(n))).encode()+b'\0'+z.read(n)).hexdigest()==tree[n] for n in tree)
+          print('PASS every exact source ZIP entry matches target Git blob')
+          PY
+          (cd release-out && sha256sum TebzaToolbox-0.2.13.apk TebzaToolbox-0.2.13-source.zip >SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Guard expected stable main and target parent then create verified draft
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$BASE"
+          test "$(gh api repos/$GH_REPO/git/commits/$TARGET --jq .parents[0].sha)" = "$BASE"
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v0.2.12
+          if gh release view v0.2.13 --repo "$GH_REPO" >/dev/null 2>&1; then echo 'Release exists; refuse overwrite'; exit 1; fi
+          if tag="$(gh api repos/$GH_REPO/git/ref/tags/v0.2.13 --jq .object.sha 2>/dev/null)"; then test "$tag" = "$TARGET"; else
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/v0.2.13 -f sha="$TARGET" --jq .object.sha
+          fi
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v0.2.13 --jq .object.sha)" = "$TARGET"
+          gh release create v0.2.13 --repo "$GH_REPO" --verify-tag --draft --title 'Tebza Toolbox 0.2.13' --notes-file promotion/release-notes.md release-out/TebzaToolbox-0.2.13.apk release-out/TebzaToolbox-0.2.13-source.zip release-out/SHA256SUMS.txt
+          gh release download v0.2.13 --repo "$GH_REPO" --dir check-out
+          for f in TebzaToolbox-0.2.13.apk TebzaToolbox-0.2.13-source.zip SHA256SUMS.txt; do cmp "release-out/$f" "check-out/$f"; done
+          echo 'PASS all three uploaded draft assets byte-identical'
+      - name: Fast-forward exact approved source and publish verified draft as Latest
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$BASE"
+          gh api --method PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$TARGET" -F force=false --jq .object.sha
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$TARGET"
+          gh release edit v0.2.13 --repo "$GH_REPO" --draft=false --latest
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v0.2.13
+      - name: Verify anonymous official downloads and live metadata
+        run: |
+          set -euo pipefail
+          mkdir -p public
+          for f in TebzaToolbox-0.2.13.apk TebzaToolbox-0.2.13-source.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 4 --retry-all-errors --max-time 90 "https://github.com/$GH_REPO/releases/download/v0.2.13/$f" -o "public/$f"
+            cmp "public/$f" "release-out/$f"
+          done
+          (cd public && sha256sum -c SHA256SUMS.txt)
+          curl -fsSL --retry 3 "https://api.github.com/repos/$GH_REPO/releases/latest" > public/latest.json
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o public/json.jar
+          cat > public/Live.java <<'JAVA'
+          package za.co.tebza.toolbox;
+          public final class Live {
+            public static void main(String[] args)throws Exception{
+              ReleaseMetadata.Asset a=ReleaseMetadata.asset(java.nio.file.Files.readString(java.nio.file.Path.of(args[0])));
+              if(!a.version.equals("0.2.13")||a.size!=5737816||!a.digest.equals("7861ba72222f1bc3c20e7f2c3208190fda97a8b94d88c76581e79e8904fb3bf8"))throw new AssertionError();
+              if(!ReleasePolicy.shouldNotify("0.2.12",a.version,null,true,true)||ReleasePolicy.shouldNotify("0.2.13",a.version,null,true,true)||ReleasePolicy.shouldNotify("0.2.12",a.version,a.version,true,true))throw new AssertionError();
+              System.out.println("PASS shipped updater recognizes live stable asset and correct notify/dedup");
+            }
+          }
+          JAVA
+          javac -cp public/json.jar -d public ReleasePolicy.java ReleaseMetadata.java public/Live.java
+          java -cp public:public/json.jar za.co.tebza.toolbox.Live public/latest.json
+          echo 'PASS exact anonymously downloadable APK/source/checksums and real updater metadata'
