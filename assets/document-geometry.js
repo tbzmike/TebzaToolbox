@@ -245,9 +245,20 @@ const DocumentScan=(()=>{
   // statistics. Text occupies a minority of a typical column; do not
   // compensate isolated dark marks or two-sided dark photographic pages.
   if(white>=132){
-   let factors=new Float32Array(mw).fill(1)
-   for(let x=0;x<mw;x++){let ratios=[];for(let y=Math.floor(mh*.08);y<mh*.92;y++){let i=y*mw+x;if(bg[i]>75)ratios.push(grid[i]/bg[i])}ratios.sort((a,b)=>a-b);let v=ratios[Math.floor(ratios.length*.67)];if(v>.42&&v<.93)factors[x]=v}
-   for(let x=1;x<mw-1;x++)if(factors[x]<.95&&(factors[x-1]<.96||factors[x+1]<.96))for(let y=0;y<mh;y++)bg[y*mw+x]*=factors[x]
+   // Recover narrow continuous folds along either page axis. Broad
+   // darker areas, isolated dark marks and boundary shadows are not creases.
+   function creases(vertical){
+    let n=vertical?mw:mh,m=vertical?mh:mw,factors=new Float32Array(n).fill(1),idx=(a,b)=>vertical?b*mw+a:a*mw+b
+    for(let a=0;a<n;a++){
+     let ratios=[];for(let b=Math.floor(m*.08);b<m*.92;b++){let i=idx(a,b);if(bg[i]>75)ratios.push(grid[i]/bg[i])}
+     ratios.sort((a,b)=>a-b);let v=ratios[Math.floor(ratios.length*.67)];if(v>.42&&v<.93)factors[a]=v
+    }
+    for(let a=1;a<n-1;){if(factors[a]>=.95){a++;continue}let left=a;while(a<n-1&&factors[a]<.95)a++;
+     let len=a-left,max=Math.max(3,Math.floor(n*.06));if(len<2||len>max||left<=1||a>=n-1)continue
+     for(let x=left;x<a;x++)for(let y=0;y<m;y++)bg[idx(x,y)]*=factors[x]
+    }
+   }
+   creases(true);creases(false)
   }
   const minRef=Math.max(52,white*.24)
   const at=(x,y)=>{
@@ -306,7 +317,7 @@ const DocumentScan=(()=>{
    if(mode==='bw'){target=dark?(target<145?0:255):(ratio<.70?0:255);output[i]=output[i+1]=output[i+2]=target}
    else if(mode==='gray')output[i]=output[i+1]=output[i+2]=target
    else {
-    let weight=1-Math.min(.93,sat/90),delta=(target-l)*weight
+    let weight=(mode==='gentle'?.55:1)*(1-Math.min(.93,sat/90)),delta=(target-l)*weight
     if(sat>32&&delta>0)delta=Math.min(delta,(255-Math.max(r,g,b))*.60)
     output[i]=clamp(r+delta,0,255);output[i+1]=clamp(g+delta,0,255);output[i+2]=clamp(b+delta,0,255)
    }

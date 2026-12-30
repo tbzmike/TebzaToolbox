@@ -1,0 +1,7 @@
+.pdfStudio{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:9px;margin-top:12px}
+.pdfStudio[hidden],.pdfStudio [hidden]{display:none!important}
+.pdfStudio .row{gap:4px}.pdfStudio .row>*{flex:1 1 68px}
+.pdfStudio strong{font-size:14px;color:var(--fg);text-align:center}
+.pdfStage{background:#d8dce5;border:1px solid var(--line);border-radius:9px;overflow:hidden;padding:3px}
+#body #pdfCanvas{width:auto;height:auto;max-width:100%;max-height:none;touch-action:none;border-radius:0;background:white;box-shadow:0 1px 4px #0004}
+.pdf-page-row>button:first-child{text-align:left;font-size:12px;font-weight:500;min-width:0;height:auto;overflow-wrap:anywhere;padding:8px}

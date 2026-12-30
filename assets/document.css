@@ -43,3 +43,6 @@
 #body #docFlattenLabel input{width:18px;height:18px;margin:0}
 .docTextDialog{background:var(--card);color:var(--text);border:1px solid #68757c;border-radius:14px;padding:14px;width:min(92vw,520px);max-height:90dvh}
 .docTextDialog::backdrop{background:#0009}.docTextDialog textarea{min-height:120px;height:37dvh;width:100%;white-space:pre-wrap}
+#body #docLoupe{position:absolute;width:min(124px,38%);height:auto;aspect-ratio:1;z-index:2;pointer-events:none;border:2px solid #17eeb2;border-radius:12px;box-shadow:0 2px 8px #0007;background:#18202b}
+#body #docLoupe[hidden],#docAutoCapture[hidden]{display:none!important}
+#docAutoCapture[aria-pressed=true]{background:#087d61;color:white}

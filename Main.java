@@ -11,13 +11,13 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 public class Main extends Activity implements SensorEventListener {
- WebView w; TransferController transfer; SensorManager sm; CameraManager cm; String lamp; int mode; volatile boolean active;boolean visible,routeReady,sensorAsk,gpsWanted,gpsAsk,gpsRegistered,torchAfterGrant;
+ WebView w; TransferController transfer; PdfPreview pdfPreview; SensorManager sm; CameraManager cm; String lamp; int mode; volatile boolean active;boolean visible,routeReady,sensorAsk,gpsWanted,gpsAsk,gpsRegistered,torchAfterGrant;
  volatile String toolId="";volatile long toolGeneration;int permissionCode;long permissionGeneration,pendingGeneration;String btAfterGrant;long btGeneration;
  void js(String s){if(w!=null)w.evaluateJavascript(s,null);}
  void note(String s){js("notice("+JSONObject.quote(s)+")");}
  public void onCreate(Bundle b){
   super.onCreate(b);
-  transfer=new TransferController(this);
+  transfer=new TransferController(this);pdfPreview=new PdfPreview(this);PdfPreview.purge(this);
   UpdateWatch.channel(this);UpdateWatch.ensureScheduled(this);
   sm=getSystemService(SensorManager.class);cm=getSystemService(CameraManager.class);
   configure();w=new WebView(this);chrome();android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(w);setContentView(root);
@@ -165,6 +165,7 @@ public class Main extends Activity implements SensorEventListener {
   @JavascriptInterface public void enterTool(String id){
    if(id==null||!id.matches("[a-z0-9_]{0,80}"))return;toolId=id;long token=++toolGeneration;runOnUiThread(()->{if(token!=toolGeneration)return;gpsWanted=false;gpsAsk=false;sensorAsk=false;torchAfterGrant=false;btAfterGrant=null;stop();mode=0;if(pending!=null&&pendingGeneration!=token){pending.deny();pending=null;}if("file_transfer".equals(id))transfer.enter();else transfer.close();if(id.isEmpty())maybePromptUpdates();});
   }
+  @JavascriptInterface public void previewPdf(String request,String b64){pdfPreview.render(request,b64,toolGeneration);}
   @JavascriptInterface public String transferStatus(){return "file_transfer".equals(toolId)?transfer.state():"{}";}
   @JavascriptInterface public void transferAction(String op,String arg){long token=toolGeneration;runOnUiThread(()->{if(token==toolGeneration&&"file_transfer".equals(toolId))transfer.action(op,arg);});}
   @JavascriptInterface public void openUpdates(){runOnUiThread(()->{if(active&&!isFinishing())startActivity(new Intent(Main.this,UpdatesActivity.class));});}

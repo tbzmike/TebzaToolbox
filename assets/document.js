@@ -2,9 +2,9 @@
 // the viewport and the explicit, offline capture/review lifecycle.
 if(typeof module!=='undefined')module.exports=require('./document-geometry.js')
 function documentTool(){
- html('<div class="docPreview" id="docPreview"><div class="docSurface" id="docLiveView"><video id="docVideo" muted autoplay playsinline></video><canvas id="docOverlay" aria-hidden="true"></canvas></div></div><div id="docResult" hidden><div class="docPreview" id="docEdit"><div class="docSurface" id="docEditView"><canvas id="docImage"></canvas><canvas id="docCorners" hidden></canvas></div></div><label id="docFilterLabel">Filter<select id="docFilter"><option value="color">Enhanced colour</option><option value="original">Original colour (straightened)</option><option value="gray">Enhanced grayscale</option><option value="bw">Black and white</option></select></label><label id="docFlattenLabel"><input type="checkbox" id="docFlatten" checked> Flatten curved text (when detected)</label></div><div id="docBatch" class="row"><button id="docGallery">Import photo</button><button id="docPages">Pages (0)</button><input id="docGalleryInput" type="file" accept="image/*" hidden></div><div id="docPageList" hidden></div><p id="docHint" role="status" aria-live="polite">Position the whole document in the camera.</p><div class="row" id="docActions"></div>')
+ html('<div class="docPreview" id="docPreview"><div class="docSurface" id="docLiveView"><video id="docVideo" muted autoplay playsinline></video><canvas id="docOverlay" aria-hidden="true"></canvas></div></div><div id="docResult" hidden><div class="docPreview" id="docEdit"><div class="docSurface" id="docEditView"><canvas id="docImage"></canvas><canvas id="docCorners" hidden></canvas><canvas id="docLoupe" width="124" height="124" hidden aria-hidden="true"></canvas></div></div><label id="docFilterLabel">Filter<select id="docFilter"><option value="color">Enhanced colour</option><option value="gentle">Gentle natural colour</option><option value="original">Original colour (straightened)</option><option value="gray">Enhanced grayscale</option><option value="bw">Black and white</option></select></label><label id="docFlattenLabel"><input type="checkbox" id="docFlatten" checked> Flatten curved text (when detected)</label></div><div id="docBatch" class="row"><button id="docGallery">Import photo</button><button id="docPages">Pages (0)</button><button id="docAutoCapture" aria-pressed="false">Auto: off</button><input id="docGalleryInput" type="file" accept="image/*" hidden></div><div id="docPageList" hidden></div><p id="docHint" role="status" aria-live="polite">Position the whole document in the camera.</p><div class="row" id="docActions"></div>')
  const v=$('docVideo'),preview=$('docPreview'),liveView=$('docLiveView'),overlay=$('docOverlay'),result=$('docResult'),editPreview=$('docEdit'),editView=$('docEditView'),image=$('docImage'),edit=$('docCorners'),filter=$('docFilter'),hint=$('docHint'),actions=$('docActions'),toolBody=$('body')
- let pages=[],listOpen=false,importing=false,importJob=0;let wanted=true,opening=false,req=0,timer=null,track=null,stable=0,miss=0,raw=null,rectified=null,flattened=null,corners=null,detected=null,editing=false,drag=-1,working=false,epoch=0,turned=0,trackMethod='',trackConf=0,frameTime=0,cameraInfo=''
+ let pages=[],listOpen=false,importing=false,importJob=0;let wanted=true,opening=false,req=0,timer=null,track=null,stable=0,miss=0,raw=null,rectified=null,flattened=null,corners=null,detected=null,editing=false,drag=-1,working=false,epoch=0,turned=0,trackMethod='',trackConf=0,frameTime=0,cameraInfo='',autoCapture=false
  const small=document.createElement('canvas'),smallCtx=small.getContext('2d',{willReadFrequently:true})
  function add(id,title,fn){let b=button(title,fn);b.id=id;actions.append(b);return b}
  const start=add('cameraStart','Start camera',()=>{wanted=true;return begin()})
@@ -38,6 +38,7 @@ function documentTool(){
   pages.forEach((p,i)=>{let row=document.createElement('div');row.className='docPageRow';let title=document.createElement('span');title.textContent='Page '+(i+1)+' · '+p.w+' × '+p.h;row.append(title)
   for(const [label,move] of [['↑',-1],['↓',1],['Remove',0]]){let b=document.createElement('button');b.textContent=label;b.setAttribute('aria-label',(move===-1?'Move up':move===1?'Move down':'Remove')+' page '+(i+1));b.disabled=working||move===-1&&i===0||move===1&&i===pages.length-1;b.onclick=()=>{if(working)return;if(!move)pages.splice(i,1);else [pages[i],pages[i+move]]=[pages[i+move],pages[i]];renderPages();sync()};row.append(b)}panel.append(row)})
  }
+ $('docAutoCapture').onclick=()=>{autoCapture=!autoCapture;stable=0;$('docAutoCapture').setAttribute('aria-pressed',String(autoCapture));$('docAutoCapture').textContent=autoCapture?'Auto: on':'Auto: off';if(autoCapture&&!raw)hint.textContent='Hold the full document steady for automatic capture.'}
  $('docPages').onclick=()=>{listOpen=!listOpen;renderPages();size()}
  $('docGallery').onclick=()=>{if(working||raw)return;wanted=false;halt();$('docGalleryInput').click()}
  $('docGalleryInput').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;let token=session,id=++importJob;importing=true;working=true;wanted=false;halt();sync();hint.textContent='Loading photo…';let bitmap;try{
@@ -60,7 +61,7 @@ function documentTool(){
  function sync(){
   let reviewing=!!raw;preview.hidden=reviewing;result.hidden=!reviewing;start.hidden=reviewing||opening||!!v.srcObject;capture.hidden=reviewing;capture.disabled=!v.videoWidth||!v.srcObject||working;stop.hidden=reviewing||(!v.srcObject&&!opening);stop.disabled=working;retry.hidden=!reviewing;retry.disabled=working
   adjust.hidden=!reviewing||editing;apply.hidden=!reviewing||!editing;reset.hidden=!reviewing||!editing;auto.hidden=!reviewing||!editing||!detected;rotate.hidden=save.hidden=queue.hidden=recognize.hidden=!reviewing||editing;recognize.disabled=working;pdf.hidden=editing||(!reviewing&&!pages.length);$('docGallery').disabled=working||reviewing;queue.disabled=working||pages.length>=20;queue.textContent=pages.length>=20?'Batch full':'Add page'
-  filter.parentElement.hidden=editing||!reviewing;$("docFlattenLabel").hidden=editing||!reviewing||filter.value==="original";$("docFlatten").disabled=working;filter.disabled=working;adjust.disabled=rotate.disabled=save.disabled=pdf.disabled=apply.disabled=reset.disabled=auto.disabled=working
+  $('docAutoCapture').hidden=reviewing;$('docAutoCapture').disabled=working;filter.parentElement.hidden=editing||!reviewing;$("docFlattenLabel").hidden=editing||!reviewing||filter.value==="original";$("docFlatten").disabled=working;filter.disabled=working;adjust.disabled=rotate.disabled=save.disabled=pdf.disabled=apply.disabled=reset.disabled=auto.disabled=working
   actions.classList.toggle('reviewing',reviewing);actions.classList.toggle('hasBatch',pages.length>0);actions.classList.toggle('editing',editing);size()
  }
  function halt(){
@@ -95,7 +96,9 @@ function documentTool(){
    trackMethod=hit.method;trackConf=hit.confidence;frameTime=performance.now();miss=0
   }else{stable=0;if(++miss>=2)track=null}
   outline(overlay,track,false,stable>=2)
-  hint.textContent=track&&stable>=2?'Camera active · Page edges found. Tap Capture document.':track?'Camera active · Checking page edges. You can capture now.':'Camera active · Position all four edges. Capture any time for manual crop.'
+  hint.textContent=track&&stable>=2?(autoCapture?'Camera active · Page edges found. Hold steady.':'Camera active · Page edges found. Tap Capture document.'):track?'Camera active · Checking page edges. You can capture now.':'Camera active · Position all four edges. Capture any time for manual crop.'
+  // Auto capture is an explicit opt-in, stable high confidence only.
+  if(autoCapture&&stable>=5&&trackConf>=.88&&v.readyState>=2&&!working){capture.click();return}
   // Serialized timers, never concurrent analysis. Slow devices get time to render.
   timer=setTimeout(tick,Math.max(180,Math.min(600,(performance.now()-started)*2.4)))
  }
@@ -162,20 +165,26 @@ function documentTool(){
    let chosen=filter.value!=='original'&&$('docFlatten').checked&&flattened?.applied?flattened.image:rectified
    let data=DocumentScan.enhance(chosen,filter.value),tmp=document.createElement('canvas');tmp.width=data.width;tmp.height=data.height;tmp.getContext('2d').putImageData(new ImageData(data.data,data.width,data.height),0,0)
    image.width=turned%2?data.height:data.width;image.height=turned%2?data.width:data.height
-   let ctx=image.getContext('2d');ctx.translate(image.width/2,image.height/2);ctx.rotate(turned*Math.PI/2);ctx.drawImage(tmp,-data.width/2,-data.height/2);tmp.width=tmp.height=1;edit.hidden=true;size()
+   let ctx=image.getContext('2d');ctx.translate(image.width/2,image.height/2);ctx.rotate(turned*Math.PI/2);ctx.drawImage(tmp,-data.width/2,-data.height/2);tmp.width=tmp.height=1;edit.hidden=true;$('docLoupe').hidden=true;size()
    hint.textContent='Review '+image.width+' × '+image.height+(chosen!==rectified?' · Curved text straightened':'')+' · change filter, crop or save.'
   }finally{if(token===session&&id===epoch){working=false;sync()}}
  }
  function showCorners(){
   image.width=raw.width;image.height=raw.height;image.getContext('2d').putImageData(raw,0,0)
   let scale=Math.min(1,1200/Math.max(raw.width,raw.height));edit.width=Math.round(raw.width*scale);edit.height=Math.round(raw.height*scale);edit.hidden=false
-  hint.textContent='Drag the four handles onto page edges, or keep the full image.'
+  hint.textContent='Drag a corner for a magnified view of the precise edge.'
   sync();outline(edit,corners,true)
  }
  function point(e){let b=edit.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-b.x)/b.width)),y:Math.max(0,Math.min(1,(e.clientY-b.y)/b.height))}}
- edit.onpointerdown=e=>{if(!editing||working)return;let p=point(e);drag=corners.reduce((k,c,i)=>Math.hypot(c.x-p.x,c.y-p.y)<Math.hypot(corners[k].x-p.x,corners[k].y-p.y)?i:k,0);edit.setPointerCapture(e.pointerId);e.preventDefault()}
- edit.onpointermove=e=>{if(drag<0||!editing)return;let p=point(e),q=corners.map((c,i)=>i===drag?p:c);if(DocumentScan.valid(q)){corners=q;outline(edit,corners,true)}}
- edit.onpointerup=edit.onpointercancel=()=>{drag=-1}
+ function loupe(){
+  if(drag<0||!editing)return;let l=$('docLoupe'),p=corners[drag],g=l.getContext('2d'),w=l.width,h=l.height,s=48*raw.width/Math.max(1,image.clientWidth),t=48*raw.height/Math.max(1,image.clientHeight);
+  l.hidden=false;l.style.left=p.x>.5?'5px':'auto';l.style.right=p.x>.5?'auto':'5px';l.style.top=p.y>.5?'5px':'auto';l.style.bottom=p.y>.5?'auto':'5px';
+  g.clearRect(0,0,w,h);g.fillStyle='#18202b';g.fillRect(0,0,w,h);g.drawImage(image,p.x*raw.width-s/2,p.y*raw.height-t/2,s,t,0,0,w,h);
+  g.strokeStyle='#17eeb2';g.lineWidth=1.5;g.beginPath();g.moveTo(w/2-14,h/2);g.lineTo(w/2+14,h/2);g.moveTo(w/2,h/2-14);g.lineTo(w/2,h/2+14);g.stroke()
+ }
+ edit.onpointerdown=e=>{if(!editing||working)return;let p=point(e);drag=corners.reduce((k,c,i)=>Math.hypot(c.x-p.x,c.y-p.y)<Math.hypot(corners[k].x-p.x,corners[k].y-p.y)?i:k,0);edit.setPointerCapture(e.pointerId);e.preventDefault();loupe()}
+ edit.onpointermove=e=>{if(drag<0||!editing)return;let p=point(e),q=corners.map((c,i)=>i===drag?p:c);if(DocumentScan.valid(q)){corners=q;outline(edit,corners,true);loupe()}}
+ edit.onpointerup=edit.onpointercancel=edit.onlostpointercapture=()=>{drag=-1;$('docLoupe').hidden=true}
  filter.onchange=()=>render(false);$("docFlatten").onchange=()=>render(false)
  cleanup.push(()=>{wanted=false;epoch++;importJob++;pages=[];working=false;halt();observer.disconnect();window.visualViewport?.removeEventListener('resize',size);window.removeEventListener('resize',size);app.style.removeProperty('--scannerH');raw=rectified=flattened=corners=detected=null;small.width=small.height=image.width=image.height=edit.width=edit.height=1})
  onLive(()=>{halt();if(!importing)working=false;if(wanted)hint.textContent='Camera paused. Return to resume.'},begin);renderPages();sync();startOnEntry(begin)

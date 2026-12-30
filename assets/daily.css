@@ -1,0 +1,5 @@
+.dailyCard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px;margin-bottom:10px}.dailyCard label{display:block}.dailyCard textarea{min-height:200px;height:34vh}
+.dailyMetrics{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);margin:5px}.dailyMetrics span{background:var(--pill);padding:5px 9px;border-radius:10px}
+.dailyProgress{height:10px;background:var(--pill);border-radius:10px;overflow:hidden;margin:10px 0}.dailyProgress span{display:block;height:100%;background:#129679;border-radius:10px}
+.dailyTask{display:grid;grid-template-columns:minmax(0,1fr) 42px 42px;gap:4px;margin:4px 0}.dailyTask button{min-width:0;padding:6px}.dailyTask .task{text-align:left;font-weight:500}.dailyTask .task[aria-pressed=true]{text-decoration:line-through;color:var(--muted)}.dailyTask input{grid-column:span 2}
+.dailyCounter{text-align:center;padding:12px 0}.dailyCounter strong{font-size:clamp(26px,12vw,62px);color:var(--pop);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.dailyCounter button{font-size:20px;min-height:64px!important}#dailyHistory p{margin:5px 0;font-size:12px}
