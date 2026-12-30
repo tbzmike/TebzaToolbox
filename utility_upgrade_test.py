@@ -57,7 +57,7 @@ with sync_playwright() as p:
  tap('Stop GPS');a.evaluate('positionUpdate(-25,28.03,3,36,null)');assert a.evaluate('live.distance')==d
  tap('Export trip summary');assert b'distance_m,peak_kmh' in ex('trip.csv')
  print('PASS GPS trip integration, unreliable fix and stop boundary, mph, CSV')
- a.evaluate('home()');a.get_by_role('button',name='Categories and more').click();a.locator('#whatsNew').click();assert a.locator('#changeRows button').count()==6
- a.locator('#changeRows button').first.click();assert a.evaluate('current.id')=='file_transfer'
+ a.evaluate('home()');a.get_by_role('button',name='Categories and more').click();a.locator('#whatsNew').click();assert a.locator('#changeRows button').count()==8
+ a.locator('#changeRows button').first.click();assert a.evaluate('current.id')=='pdf_editor'
  assert not errors,errors
  b.close()

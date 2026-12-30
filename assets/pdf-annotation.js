@@ -34,7 +34,7 @@ function pdfAnnotationStudio(getRows,getDoc,notifyChange){
   }
  }
  async function review(row){
-  if(!getRows().includes(row))return;pending=String(++pdfPreviewSerial);const request=pending,token=session;selected=row;preview=drawing=null;canvas.width=canvas.height=1;el.hidden=false;status.textContent='Rendering page locally…';sync();
+  if(!getRows().includes(row))return;pending=String(++pdfPreviewSerial);const request=pending,token=session;selected=row;preview=drawing=null;canvas.width=canvas.height=1;el.hidden=false;status.textContent='Rendering page locally…';sync();el.scrollIntoView({block:'start',behavior:'smooth'});
   const valid=()=>token===session&&request===pending&&toolForeground&&selected===row;
   const fail=m=>{if(valid()){pending=null;status.textContent=m;sync()}};
   if(!N.previewPdf){fail('Preview is available in the Android app. Page editing and export remain available.');return}

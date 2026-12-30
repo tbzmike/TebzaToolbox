@@ -42,7 +42,7 @@ with sync_playwright() as p:
  a.locator('#docAdjust').click();assert a.locator('#docCorners').is_visible()
  # Actual pointer moves a detected corner; Apply crops and hides handles.
  box=a.locator('#docCorners').bounding_box();x=box['x']+box['width']*.19;y=box['y']+box['height']*.10
- a.mouse.move(x,y);a.mouse.down();a.mouse.move(x+10,y+12,steps=4);a.mouse.up()
+ a.mouse.move(x,y);a.mouse.down();assert a.locator('#docLoupe').is_visible();a.mouse.move(x+10,y+12,steps=4);a.mouse.up();assert not a.locator('#docLoupe').is_visible()
  a.locator('#docApply').click();a.wait_for_function("()=>!document.querySelector('#docSave').disabled")
  assert not a.locator('#docCorners').is_visible()
  a.locator('#docRotate').click();a.wait_for_function("()=>!document.querySelector('#docSave').disabled")
@@ -64,6 +64,15 @@ with sync_playwright() as p:
  a.evaluate('home();failPermission=true;openTool("camera_scanner")');a.wait_for_function("()=>document.querySelector('#answer').textContent==='Camera access denied'")
  a.locator('#cameraStart').click();a.wait_for_function("()=>document.querySelector('#docVideo')?.srcObject?.active===true")
  a.evaluate('home()');a.wait_for_function("()=>streams.every(s=>!s.active)")
+ # Automatic capture is optional, requires several stable high-confidence frames.
+ a.evaluate('home();blank=false;offset=0;openTool("camera_scanner")')
+ a.wait_for_function("()=>$('docHint').textContent.includes('Page edges found')")
+ assert a.locator('#docAutoCapture').get_attribute('aria-pressed')=='false'
+ a.locator('#docAutoCapture').click()
+ a.wait_for_function("()=>!$('docResult').hidden",timeout=15000)
+ assert a.evaluate("streams.every(s=>!s.active)")
+ a.evaluate('home()')
  assert not errors,errors
+ print('PASS precision corner loupe, opt-in stable auto capture')
  print('PASS shutter wholly visible at five viewport sizes before click, including portrait/landscape and reduced keyboard-like viewport; search/tile, authorized live camera, moving edge overlay, explicit capture, correction + color/gray, drag corner, rotate, JPG/PDF export, fallback, permission deny/retry, background/exit cleanup')
  b.close()

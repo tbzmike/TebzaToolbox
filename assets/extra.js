@@ -117,12 +117,12 @@ function extra(t){
  return}
  if(id==='stopwatch'||id==='countdown_timer'){
  let timer=id==='countdown_timer',start=null,elapsed=0,goal=timer?60000:0,laps=[],job=null,completed=false,previousLap=0
- if(timer)html('<label>Seconds · pauses when you leave this screen<input id="secs" type="number" min="1" max="86400" value="60"></label><div class="row" id="timerPresets"></div>')
+ if(timer)html('<label>Seconds · pauses when you leave this screen<input id="secs" type="number" min="1" max="86400" value="60"></label>')
  const now=()=>performance.now(),duration=()=>elapsed+(start===null?0:now()-start)
  function interval(){if(job===null)job=setInterval(tick,100)}
  function stopInterval(){clearInterval(job);job=null}
  function selected(){let n=+$('secs').value;return Number.isFinite(n)&&n>=1&&n<=86400?n*1000:0}
- function sync(){if(timer){$('secs').disabled=start!==null||elapsed>0&&!completed;for(let b of $('timerPresets').children)b.disabled=$('secs').disabled}btn.textContent=start!==null?'Pause':elapsed>0&&!completed?'Resume':'Start'}
+ function sync(){if(timer)$('secs').disabled=start!==null||elapsed>0&&!completed;btn.textContent=start!==null?'Pause':elapsed>0&&!completed?'Resume':'Start'}
  function tick(){
   let n=duration(),v=timer?goal-n:n
   if(timer&&start!==null&&v<=0){start=null;elapsed=goal;completed=true;stopInterval();sync();if(toolForeground)beep(880,.6);notice('Time up','Reset or Start to run another countdown.');return}
@@ -133,7 +133,6 @@ function extra(t){
  if(!timer)button('Lap',()=>{if(start!==null){let n=duration();laps.unshift('Lap '+(laps.length+1)+' · '+clockLabel(n-previousLap)+' · Total '+clockLabel(n));previousLap=n;tick()}})
  button('Reset',()=>{start=null;elapsed=0;completed=false;previousLap=0;laps=[];stopInterval();if(timer)goal=selected();sync();tick()})
  if(timer)$('secs').oninput=()=>{if(start===null&&(!elapsed||completed)){elapsed=0;completed=false;goal=selected();sync();if(goal)tick();else notice('Enter 1–86400 seconds')}}
- if(timer)for(let seconds of [60,180,300,600]){let b=button((seconds/60)+' min',()=>{$('secs').value=seconds;$('secs').oninput()});$('timerPresets').append(b)}
  if(!timer)button('Export laps',()=>{if(!laps.length)return notice('No laps yet');writeFile('laps.txt','text/plain',new Blob([laps.slice().reverse().join('\n')],{type:'text/plain'}))})
  cleanup.push(stopInterval);onLive(pause,()=>{});sync();tick();return}
  if(id==='paint'||id==='scribble_pad'){

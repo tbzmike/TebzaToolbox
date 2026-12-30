@@ -105,7 +105,7 @@ function readyTool(t){
  }
  if(id==='countdown_timer'){
   let row=document.createElement('div');row.className='row';$('secs').parentNode.after(row)
-  for(let n of [60,300,600]){let b=document.createElement('button');b.textContent=n/60+' min';b.onclick=()=>{if($('secs').disabled)return;$('secs').value=n;$('secs').dispatchEvent(new Event('input'))};row.append(b)}
+  for(let n of [30,60,180,300,600]){let b=document.createElement('button');b.textContent=n<60?n+' s':n/60+' min';b.onclick=()=>{if($('secs').disabled)return;$('secs').value=n;$('secs').dispatchEvent(new Event('input'))};row.append(b)}
   notice(clockLabel(60000))
  }
  if(id==='stopwatch')notice(clockLabel(0))
