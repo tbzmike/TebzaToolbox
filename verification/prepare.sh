@@ -10,7 +10,7 @@ from pathlib import Path
 old=Path('runtime/baseline.apk').read_bytes();assert hashlib.sha256(old).hexdigest()=='4bc90e0c41a50611f526edee129bfe5ca2f880e0ab72696b7d7ca8d3e87edd43'
 ops=json.loads(zlib.decompress(base64.b64decode(Path('verification/candidate.delta.b64').read_text())))
 new=b''.join(old[x[1]:x[1]+x[2]] if x[0]=='c' else base64.b64decode(x[1]) for x in ops)
-assert hashlib.sha256(new).hexdigest()=='da59d66d79481ededbbd835fb97a803ab7583db010a2d5d0ddd07cc06117dac4'
+assert hashlib.sha256(new).hexdigest()=='7861ba72222f1bc3c20e7f2c3208190fda97a8b94d88c76581e79e8904fb3bf8'
 Path('runtime/candidate.apk').write_bytes(new);print('PASS exact original-signed candidate bytes')
 PY
 "$B/apksigner" verify --print-certs runtime/candidate.apk | tee runtime/cert.txt
