@@ -74,7 +74,7 @@ with sync_playwright() as p:
     click(g,'peerReject');expect(a,"$('peerStatus').textContent.includes('declined')")
     assert g.locator('#peerSave').is_disabled()
     # Reconnect with an empty file, valid size 0, integrity checked.
-    click(a,'peerDisconnect');expect(g,"$('peerStatus').textContent.includes('Disconnected')")
+    click(a,'peerDisconnect');expect(g,"$('peerSend').disabled&&!$('peerOffer').disabled&&/Disconnected|Connection interrupted|Connection lost/.test($('peerStatus').textContent)")
     a.evaluate("window.copied=''");g.evaluate("window.copied='';window.received=null")
     a.set_input_files('#share',{'name':'empty.txt','mimeType':'text/plain','buffer':b''})
     click(a,'peerOffer');expect(a,"!!copied&&JSON.parse(copied).type==='offer'")
