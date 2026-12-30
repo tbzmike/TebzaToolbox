@@ -1,0 +1,77 @@
+name: Promote verified Toolbox 0.2.12 release
+on:
+  push:
+    branches: ['release-promotion/toolbox-v0.2.12']
+permissions:
+  contents: write
+concurrency:
+  group: toolbox-v0.2.12-promotion
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'tbzmike/TebzaToolbox' && github.ref == 'refs/heads/release-promotion/toolbox-v0.2.12'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: tbzmike/TebzaToolbox
+      TARGET: e13f91b26ef84be56715cf3d0bc36ad8f1f4e919
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct exact privately delivered release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release-input release-out check-out
+          curl --fail --location --retry 3 --max-time 90 https://github.com/tbzmike/TebzaToolbox/releases/download/v0.2.11/TebzaToolbox-0.2.11.apk -o release-input/base.apk
+          curl --fail --location --retry 3 --max-time 90 https://github.com/tbzmike/TebzaToolbox/releases/download/v0.2.11/TebzaToolbox-0.2.11-source.zip -o release-input/base.zip
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,zlib,json,hashlib,zipfile
+          root=Path('release-input');out=Path('release-out')
+          cases=[
+              ('base.apk','2806bd8594055c2e304c7b5f7de748a78307dee067f2aa5c4e24037bf923d761',Path('promotion/apk.delta.b64').read_text(),'TebzaToolbox-0.2.12.apk','4bc90e0c41a50611f526edee129bfe5ca2f880e0ab72696b7d7ca8d3e87edd43'),
+              ('base.zip','c7f01f2f02d9d027eb93a96bcce91aef141c287d51cdeb15c9d8c227a8de1b22',''.join(p.read_text() for p in sorted(Path('promotion').glob('source-*.b64'))),'TebzaToolbox-0.2.12-source.zip','01159ed8a98747949651dabee2168eaea8cb7d11619e4e92a02678c048b2edb0')]
+          for old,bh,delta,new,nh in cases:
+              b=(root/old).read_bytes()
+              assert hashlib.sha256(b).hexdigest()==bh
+              ops=json.loads(zlib.decompress(base64.b64decode(delta)))
+              result=b''.join(b[x[1]:x[1]+x[2]] if x[0]=='c' else base64.b64decode(x[1]) for x in ops)
+              assert hashlib.sha256(result).hexdigest()==nh
+              (out/new).write_bytes(result)
+              with zipfile.ZipFile(out/new) as z: assert z.testzip() is None
+              print('PASS exact bytes and ZIP CRC',new,len(result),nh)
+          PY
+          (cd release-out && sha256sum TebzaToolbox-0.2.12.apk TebzaToolbox-0.2.12-source.zip >SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Guard unchanged source and tag, then upload to draft
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v0.2.11
+          if gh release view v0.2.12 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo 'Release already exists; will not replace or overwrite.'
+            exit 1
+          fi
+          if tag="$(gh api repos/$GH_REPO/git/ref/tags/v0.2.12 --jq .object.sha 2>/dev/null)"; then
+            test "$tag" = "$TARGET"
+          else
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/v0.2.12 -f sha="$TARGET" --jq .object.sha
+          fi
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v0.2.12 --jq .object.sha)" = "$TARGET"
+          gh release create v0.2.12 --repo "$GH_REPO" --verify-tag --draft --title 'Tebza Toolbox 0.2.12' --notes-file promotion/release-notes.md release-out/TebzaToolbox-0.2.12.apk release-out/TebzaToolbox-0.2.12-source.zip release-out/SHA256SUMS.txt
+          gh release download v0.2.12 --repo "$GH_REPO" --dir check-out
+          for f in TebzaToolbox-0.2.12.apk TebzaToolbox-0.2.12-source.zip SHA256SUMS.txt; do cmp "release-out/$f" "check-out/$f"; done
+          echo 'PASS all three uploaded draft assets byte-identical'
+      - name: Publish only verified draft as Latest
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v0.2.12 --jq .object.sha)" = "$TARGET"
+          gh release edit v0.2.12 --repo "$GH_REPO" --draft=false --latest
+          sleep 3
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v0.2.12
+          mkdir -p public-check
+          for f in TebzaToolbox-0.2.12.apk TebzaToolbox-0.2.12-source.zip SHA256SUMS.txt; do
+            curl --fail --location --retry 6 --retry-delay 2 --retry-all-errors --max-time 60 "https://github.com/$GH_REPO/releases/download/v0.2.12/$f" -o "public-check/$f"
+            cmp "release-out/$f" "public-check/$f"
+          done
+          echo 'PASS anonymous public assets byte-identical, exact tag and Latest'
