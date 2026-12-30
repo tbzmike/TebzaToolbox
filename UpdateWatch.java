@@ -43,7 +43,7 @@ public final class UpdateWatch extends JobService {
   s.schedule(info);
  }
  static void setEnabled(Context c,boolean value){
-  synchronized(LOCK){prefs(c).edit().putBoolean("enabled",value).apply();if(!value)c.getSystemService(NotificationManager.class).cancel(NOTIFICATION);}
+  synchronized(LOCK){prefs(c).edit().putBoolean("enabled",value).apply();if(!value){c.getSystemService(NotificationManager.class).cancel(NOTIFICATION);if(UpdateDownload.active(UpdateDownload.state(c))&&!UpdateDownload.p(c).getBoolean("download_manual",false))UpdateDownload.pause(c,false);}}
   ensureScheduled(c);
  }
  static void channel(Context c){
@@ -59,7 +59,10 @@ public final class UpdateWatch extends JobService {
   return ch!=null&&ch.getImportance()!=NotificationManager.IMPORTANCE_NONE;
  }
  /** Fetch a small response from the one official repository. No redirects, credentials, downloads or automatic install. */
- static String fetchLatest() throws Exception {
+ interface Fixture { ReleaseMetadata.Asset fetch() throws Exception; }
+ static volatile Fixture fixture; // In-process instrumentation only.
+ static ReleaseMetadata.Asset fetchAsset() throws Exception {
+  Fixture test=fixture;if(test!=null)return test.fetch();
   HttpsURLConnection h=(HttpsURLConnection)new URL(API).openConnection();
   h.setInstanceFollowRedirects(false);h.setConnectTimeout(12000);h.setReadTimeout(12000);
   h.setRequestProperty("Accept","application/vnd.github+json");h.setRequestProperty("User-Agent","TebzaToolbox-update-check");
@@ -69,9 +72,10 @@ public final class UpdateWatch extends JobService {
    try(InputStream in=h.getInputStream()){
     int count;while((count=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(data.size()+count>262144)throw new IOException("Release response too large");data.write(buf,0,count);}
    }
-   return ReleaseMetadata.parse(new String(data.toByteArray(),StandardCharsets.UTF_8));
+   return ReleaseMetadata.asset(new String(data.toByteArray(),StandardCharsets.UTF_8));
   }finally{h.disconnect();}
  }
+ static String fetchLatest() throws Exception{return fetchAsset().version;}
  static void notifyIfNew(Context c,String latest){
   synchronized(LOCK){
    channel(c);
@@ -80,8 +84,8 @@ public final class UpdateWatch extends JobService {
    Intent intent=new Intent(c,UpdatesActivity.class).putExtra("release",latest);
    PendingIntent tap=PendingIntent.getActivity(c,NOTIFICATION,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    Notification n=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.update_notification)
-     .setContentTitle("Tebza Toolbox update available").setContentText("Version "+latest+" is ready. Tap for details.")
-     .setContentIntent(tap).setAutoCancel(true).build();
+     .setContentTitle("Tebza Toolbox update available").setContentText("Version "+latest+" is available. Download in Toolbox.")
+     .setContentIntent(tap).addAction(0,"Download",UpdateDownload.open(c,"download",NOTIFICATION+1)).setAutoCancel(true).build();
    try{c.getSystemService(NotificationManager.class).notify(NOTIFICATION,n);p.edit().putString("notified",latest).commit();}catch(RuntimeException ignored){}
   }
  }
@@ -91,9 +95,9 @@ public final class UpdateWatch extends JobService {
   if(!enabled(this))return false;
   long ticket=++generation; Handler main=new Handler(Looper.getMainLooper());
   worker=new Thread(()->{
-   String latest=null;try{latest=fetchLatest();}catch(Exception ignored){}
-   final String result=latest;
-   main.post(()->{if(ticket!=generation)return;worker=null;if(result!=null)notifyIfNew(this,result);jobFinished(parameters,false);});
+   ReleaseMetadata.Asset latest=null;try{latest=fetchAsset();}catch(Exception ignored){}
+   final ReleaseMetadata.Asset result=latest;
+   main.post(()->{if(ticket!=generation)return;worker=null;if(result!=null){UpdateDownload.clean(this);UpdateDownload.discovered(this,result,true);notifyIfNew(this,result.version);}jobFinished(parameters,false);});
   },"Toolbox-update");worker.start();return true;
  }
  @Override public boolean onStopJob(JobParameters p){generation++;if(worker!=null)worker.interrupt();worker=null;return false;}

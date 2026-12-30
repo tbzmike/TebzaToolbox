@@ -18,7 +18,7 @@ public class Main extends Activity implements SensorEventListener {
  public void onCreate(Bundle b){
   super.onCreate(b);
   transfer=new TransferController(this);pdfPreview=new PdfPreview(this);PdfPreview.purge(this);
-  UpdateWatch.channel(this);UpdateWatch.ensureScheduled(this);
+  UpdateWatch.channel(this);UpdateWatch.ensureScheduled(this);UpdateDownload.clean(this);UpdateDownload.recover(this);
   sm=getSystemService(SensorManager.class);cm=getSystemService(CameraManager.class);
   configure();w=new WebView(this);chrome();android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(w);setContentView(root);
   root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());return in.consumeSystemWindowInsets();});
