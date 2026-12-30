@@ -18,7 +18,7 @@ with sync_playwright() as p:
         pg=context.new_page()
         pg.on('pageerror',lambda e:errors.append(str(e)))
         if MOCK: pg.add_init_script(MOCK_JS)
-        pg.add_init_script("""window.calls=[]; window.transferState={files:[],knownBytes:0,message:'Ready'};
+        pg.add_init_script("""window.calls=[]; window.received=null; window.copied=''; window.transferState={files:[],knownBytes:0,message:'Ready'};
         window.Native={read(){},enabled(){return false},copy(t){window.copied=t},exportFile(n,m,t){window.received={n,m,t}},transferStatus(){return JSON.stringify(window.transferState)},transferAction(n,arg){window.calls.push([n,arg])}}""")
         pg.goto('http://127.0.0.1:%s/'%server.server_port)
         pg.evaluate("openTool('file_transfer')")
@@ -64,7 +64,7 @@ with sync_playwright() as p:
     assert g.locator('#peerSave').is_disabled() # explicit accept; no auto save
     click(g,'peerAccept');expect(g,"!$('peerSave').disabled")
     expect(a,"$('peerStatus').textContent.includes('Recipient verified file')")
-    click(g,'peerSave');expect(g,"!!received")
+    click(g,'peerSave');expect(g,"!!window.received")
     assert base64.b64decode(g.evaluate('received.t'))==data and g.evaluate('received.n')=='sample.txt'
     # Receiver keeps file until discard (cancelling destination picker doesn't destroy data).
     assert g.locator('#peerSave').is_enabled()
@@ -74,14 +74,14 @@ with sync_playwright() as p:
     click(g,'peerReject');expect(a,"$('peerStatus').textContent.includes('declined')")
     assert g.locator('#peerSave').is_disabled()
     # Reconnect with an empty file, valid size 0, integrity checked.
-    click(a,'peerDisconnect');expect(g,"$('peerStatus').textContent.includes('Disconnected')")
+    click(a,'peerDisconnect');expect(g,"$('peerSend').disabled&&!$('peerOffer').disabled&&/Disconnected|Connection interrupted|Connection lost/.test($('peerStatus').textContent)")
     a.evaluate("window.copied=''");g.evaluate("window.copied='';window.received=null")
     a.set_input_files('#share',{'name':'empty.txt','mimeType':'text/plain','buffer':b''})
     click(a,'peerOffer');expect(a,"!!copied&&JSON.parse(copied).type==='offer'")
     g.fill('#signal',a.evaluate('copied'));click(g,'peerAnswer');expect(g,"!!copied&&JSON.parse(copied).type==='answer'")
     a.fill('#signal',g.evaluate('copied'));click(a,'peerFinish');expect(a,"!$('peerSend').disabled")
     click(a,'peerSend');expect(g,"!$('peerIncoming').hidden")
-    click(g,'peerAccept');expect(g,"!$('peerSave').disabled");click(g,'peerSave');expect(g,"!!received")
+    click(g,'peerAccept');expect(g,"!$('peerSave').disabled");click(g,'peerSave');expect(g,"!!window.received")
     assert g.evaluate("received.n==='empty.txt'&&received.t===''")
     a.evaluate('setToolForeground(false)');expect(a,"$('peerStatus').textContent.includes('stopped in background')")
     print('PASS '+('simulated transport peer protocol' if MOCK else 'real WebRTC peer data channel')+': pairing, explicit accept/decline, integrity-checked 50 KB and empty file, exact bytes, discard, background stop')

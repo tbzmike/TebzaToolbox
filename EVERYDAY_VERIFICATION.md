@@ -65,3 +65,6 @@ The ordinary Toolbox favourite, copy, launch shortcut and deep-link UI remains.
   Android process restarts still require device verification. Financial tools
   are planning estimates, not binding tax, lender, investment or exchange
   quotes. Electrical estimations are idealized, not equipment safety ratings.
+
+### Release Android confirmation
+Both Android 15 and 16 emulator jobs passed in the [exact signed upgrade and runtime suite](https://github.com/tbzmike/TebzaToolbox/actions/runs/52646883002). Actual Android WebView opened all 31 routes and all 55 example modes with valid results and viewport sizing, saved draft/history persisted after activity recreation, and the loan amortization table rendered. The [browser verification](https://github.com/tbzmike/TebzaToolbox/actions/runs/52647193970) passed the 165 Everyday layout cases and interaction/CSV checks (a later transfer test harness was corrected and rerun separately). Physical devices and actual on-screen keyboard behavior still need hands-on testing.
