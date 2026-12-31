@@ -1,0 +1,55 @@
+name: Toolbox 0.2.19 exact cleaner emulator fixture retry
+on:
+  push:
+    branches: ['verify/toolbox-0.2.19-wa-retry']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cleaner-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 34
+            phase: permissions
+          - api: 34
+            phase: preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: smart-select-exact-payload
+          path: .
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53010315150
+      - name: Prepare emulator and generated media
+        run: |
+          echo "ebf007153ae68777c71080fc8d1b84101bc5b7b3acc0031817cbe9ee1ac1589d  out/ready.apk" | sha256sum -c
+          echo "e8c3f7807931fbf768d4988ffea367c99afe2f72e540f9c47976e0d994398f99  out/TebzaToolbox.apk" | sha256sum -c
+          sudo chmod 666 /dev/kvm
+          if ! command -v ffmpeg; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          WA_PHASE: ${{ matrix.phase }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb install --no-incremental out/TebzaToolbox.apk
+            adb install --no-incremental fixture/wa-probe.apk
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            timeout 1500 python3 ci/whatsapp_cleaner_native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wa-cleaner-${{ matrix.api }}-${{ matrix.phase }}-diagnostics
+          path: runtime/
+          if-no-files-found: ignore
