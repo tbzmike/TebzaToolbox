@@ -36,7 +36,9 @@ def launch():
  sh('am','start','-W','-a','android.intent.action.VIEW','-d','tebzatools://open/whatsapp_storage_cleaner','-n',PKG+'/.WhatsAppCleanerActivity')
  wait('WhatsApp storage cleaner')
 def has(path):return sh('test','-f',repr(path),';','echo','$?',check=False).strip().splitlines()[-1]=='0'
-def cat(path):return adb('exec-out','cat',repr(path))
+def cat(path):
+ with tempfile.TemporaryDirectory() as t:
+  dest=pathlib.Path(t)/'exact-bytes';adb('pull',path,str(dest));return dest.read_bytes()
 def shell(cmd):return sh(cmd)
 def assert_exists(path):assert shell('test -f '+repr(path)+' && echo yes').strip()=='yes',path
 def assert_missing(path):assert shell('test ! -e '+repr(path)+' && echo yes').strip()=='yes',path
