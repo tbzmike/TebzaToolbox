@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' blob: data:;"><script src="vendor/tesseract.min.js"></script></head><body><script>
+(async()=>{
+ let worker;
+ try {
+  const root=new URL('vendor/',location.href).href;
+  worker=await Tesseract.createWorker('eng',1,{workerPath:root+'worker.min.js',workerBlobURL:false,corePath:root+'tesseract-core-lstm.wasm.js',langPath:root.slice(0,-1),cacheMethod:'none',logger:m=>{if(m.status==='recognizing text')Result.progress(Math.round(m.progress*100))}});
+  const src=await fetch('selection.png');const image=await src.blob();
+  const out=await worker.recognize(image);let t=out.data.text.trim();
+  await worker.terminate();worker=null;Result.done(t);
+ }catch(e){if(worker)await worker.terminate().catch(()=>{});Result.failed();}
+})();
+</script></body></html>

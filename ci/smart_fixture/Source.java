@@ -1,0 +1,15 @@
+package za.co.tebza.smartfixture;
+import android.app.Activity;
+import android.os.Bundle;
+import android.graphics.Color;
+import android.view.WindowManager;
+import android.widget.*;
+import android.view.Gravity;
+public class Source extends Activity {
+ public void onCreate(Bundle b){super.onCreate(b);if(getIntent().getBooleanExtra("secure",false))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setGravity(Gravity.CENTER);l.setBackgroundColor(Color.WHITE);
+  TextView art=new TextView(this);art.setGravity(Gravity.CENTER);art.setBackgroundColor(Color.rgb(227,24,65));art.setText("IMAGE");art.setTextColor(Color.WHITE);art.setTextSize(36);l.addView(art,new LinearLayout.LayoutParams(-1,0,1));
+  TextView label=new TextView(this);label.setText("TEBZA TEST\nSCREEN TEXT");label.setTextColor(Color.BLACK);label.setTextSize(42);label.setGravity(Gravity.CENTER);l.addView(label,new LinearLayout.LayoutParams(-1,0,2));
+  TextView art2=new TextView(this);art2.setGravity(Gravity.CENTER);art2.setBackgroundColor(Color.rgb(22,161,104));art2.setText("GREEN");art2.setTextSize(30);art2.setTextColor(Color.WHITE);l.addView(art2,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
+ }
+}

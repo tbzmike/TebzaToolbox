@@ -29,7 +29,10 @@ with sync_playwright() as p:
  home();return [tools.length,fails]
 }""")
  print(result)
- assert result==[188,[]]
+ assert result==[189,[]]
+ for q in ['Smart Select','Select Text']:
+  page.fill('#query',q)
+  assert page.locator('[data-id=select_text_on_screen]').count()==1
  page.fill('#query','metal detector')
  page.locator('[data-id="magnetic_field"]').click()
  page.click('#save');page.click('#back')

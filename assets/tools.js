@@ -134,3 +134,5 @@ more('Daily','Calculator|Stopwatch|Countdown timer|Notes|Checklist|Counter|Day c
 more('Device','Sensor inventory|Device info|Screen recorder|WiFi signal|Mobile signal|Network speed|IR remote|Bluetooth controller|File locker|PDF editor|Document editor|Spreadsheet|Slides')
 more('Connect','File transfer|Walkie talkie|WiFi call|IP camera|Music group|Device control')
 
+
+tools.splice(tools.findIndex(t=>t.id==="screen_recorder")+1,0,{name:"Smart Select / Select Text",category:"Device",id:"select_text_on_screen",definition:{}})

@@ -1,6 +1,6 @@
 # Tebza Toolbox
 
-An Android toolbox with 188 searchable entries for everyday tasks, measurements, camera work and calculations. Save favourites, use light or dark mode, and open individual tools directly from EdgeSwitch.
+An Android toolbox with 189 searchable entries for everyday tasks, measurements, camera work and calculations. Save favourites, use light or dark mode, and open individual tools directly from EdgeSwitch.
 
 **[Download the signed APK](https://github.com/tbzmike/TebzaToolbox/releases/latest)** · [All tools and launch links](tools.tsv) · [Release history](https://github.com/tbzmike/TebzaToolbox/releases)
 
@@ -35,7 +35,7 @@ Favourites, recent IDs, ruler calibration, theme, notes, lists and office drafts
 - Browser testing used simulated hardware and two local peers with loopback enabled. It does not validate physical phones, actual WiFi, OEM permissions, device sensors, or every function. Run verify.py with CHROME pointing to Chromium for the local tests. The source includes prebuilt local assets, icons and notices. Build scripts do not need npm dependencies.
 ## Launching tools
 
-All 188 tools declare names, individual drawable icons and explicit VIEW intents in the main launcher shortcut XML. EdgeSwitch 1.0.91 reads that file directly. Use Refresh app shortcuts in EdgeSwitch after installing. The phone launcher may display only a subset in its long-press menu. Add launcher icon is optional. No launcher aliases need to be enabled for search. Run python3 verify_shortcuts.py after building to validate compiled resources. tools.tsv lists all direct links. Example command
+All 189 tools declare names, individual drawable icons and explicit VIEW intents in the main launcher shortcut XML. EdgeSwitch 1.0.91 reads that file directly. Use Refresh app shortcuts in EdgeSwitch after installing. The phone launcher may display only a subset in its long-press menu. Add launcher icon is optional. No launcher aliases need to be enabled for search. Run python3 verify_shortcuts.py after building to validate compiled resources. tools.tsv lists all direct links. Example command
 
     adb shell am start -a android.intent.action.VIEW -d tebzatools://open/steel_sheet_mass -p za.co.tebza.toolbox
 
@@ -107,3 +107,13 @@ Android regression guard: all local HTML script/style filenames now conform to t
 - Native app updater: automatic unmetered downloads, progress, pause/resume, stop/retry and Android installation.
 - Strict official stable GitHub APK metadata and redirect allowlist, size and optional SHA-256 digest, package/version/version-code and exact installed signer checks. Private APK storage and a narrowly scoped read-only installer URI.
 - No persistent idle downloader, no automatic installation, no cellular download unless selected explicitly. Existing 188 utilities and update notification schedule preserved.
+
+
+### Tebza Toolbox 0.2.14 — Smart Select
+- New independent **Smart Select / Select Text** tool (189 searchable items), including its own icon, native shortcut, deep link and optional launcher alias. Refresh EdgeSwitch app shortcuts after updating. Open it from the current app with EdgeSwitch, not by switching away to the Toolbox home.
+- Android 11+ one-shot screenshot through the explicitly enabled **Toolbox Smart Select (optional)** Accessibility service; Android 14+ window-specific screenshot. It never observes screen events or reads accessibility node text. It checks visible password/sensitive bounds and excludes them when screenshot geometry allows. Android refuses secure screens; no root or Shizuku screenshot bypass. Android system screen sharing is an explicit one-shot fallback, including Android versions below 11; it uses Android's consent and capture protection. Do not select private or password material when using screen sharing.
+- A native crop workspace with drag selection, four resize handles and move/resize; copy image (URI expires after five minutes), save PNG through Android's document picker, share the selected region, and offline English OCR using the existing bundled Tesseract library. OCR reads only the crop, with editable text / Copy / Share / Save text. Recognition is not guaranteed accurate; review the result.
+- No continual screenshot, hidden background processing or screen data upload; the accessibility service subscribes to zero events. Screen sharing stops before review; all image/session resources are released on close or background departure (explicit share/file picker may temporarily retain the selection). No freezer exemption. EdgeSwitch can restore an explicitly consented service on verified thaw/selected enable action; Android controls initial permission. Device-specific behavior must be tested.
+- EdgeSwitch exact-rule integration (when its corresponding release is installed and configured): once you have authorized the Toolbox Smart Select service in Android, select that service in Accessibility Keep Alive, enable **Revoke when actually frozen** and **Restore only through matching exact rules**, then add an **Enable accessibility** action scoped to publisher shortcut ID `select_text_on_screen`. The matching shortcut may restore the prior authorization after thaw; other Toolbox shortcuts must not restore it. Do not select a permanent freezer exception. The Android service label is **Toolbox Smart Select (optional)**. If the service is intentionally disabled, reauthorize in Android rather than overriding that decision.
+
+- **Result screenshot protection:** Smart Select protects its own preview and text-result windows by default. Toggle **Allow screenshots of results** to opt in to screenshots of Smart Select itself. This setting persists; it never clears Android screen protection of any other app. Secure or DRM-protected source windows remain unavailable/blank even with the toggle on.

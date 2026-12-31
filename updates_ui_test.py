@@ -3,13 +3,13 @@ import os,xml.etree.ElementTree as ET
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=ET.parse('AndroidManifest.xml').getroot(); a='{http://schemas.android.com/apk/res/android}'
-assert root.get(a+'versionName')=='0.2.13' and root.get(a+'versionCode')=='15'
+assert root.get(a+'versionName')=='0.2.14' and root.get(a+'versionCode')=='16'
 perms={e.get(a+'name') for e in root.findall('uses-permission')}
 assert {'android.permission.RECEIVE_BOOT_COMPLETED','android.permission.POST_NOTIFICATIONS','android.permission.ACCESS_NETWORK_STATE','android.permission.INTERNET'}<=perms
 app=root.find('application');service=next(x for x in app.findall('service') if x.get(a+'name')=='.UpdateWatch')
 assert service.get(a+'permission')=='android.permission.BIND_JOB_SERVICE';assert service.get(a+'foregroundServiceType') is None
 assert next(x for x in app.findall('activity') if x.get(a+'name')=='.UpdatesActivity').get(a+'exported')=='false'
-assert len(app.findall('activity-alias'))==188
+assert len(app.findall('activity-alias'))==189
 watch=Path('UpdateWatch.java').read_text();main=Path('Main.java').read_text()
 assert '.setPersisted(true)' in watch and '.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)' in watch and '.setRequiresBatteryNotLow(true)' in watch and '.setPeriodic(PERIOD' in watch and 'TimeUnit.HOURS.toMillis(24)' in watch
 assert 'getPendingJob(JOB)!=null' in watch and 's.cancel(JOB)' in watch and 'FLAG_IMMUTABLE' in watch
@@ -24,4 +24,4 @@ with sync_playwright() as p:
  assert page.evaluate('opened===1') and set(requests)==before and not errors
  assert page.get_by_role('button',name='More apps by Tebza',exact=True).is_visible()
  b.close()
-print('Menu and explicit bridge call passed; 188 shortcuts, persisted OS job and permission contracts verified')
+print('Menu and explicit bridge call passed; 189 shortcuts, persisted OS job and permission contracts verified')

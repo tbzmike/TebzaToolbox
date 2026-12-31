@@ -170,6 +170,7 @@ RPM meter	tebzatools://open/rpm_meter
 Sensor inventory	tebzatools://open/sensor_inventory
 Device info	tebzatools://open/device_info
 Screen recorder	tebzatools://open/screen_recorder
+Smart Select / Select Text	tebzatools://open/select_text_on_screen
 WiFi signal	tebzatools://open/wifi_signal
 Mobile signal	tebzatools://open/mobile_signal
 Network speed	tebzatools://open/network_speed

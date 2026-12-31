@@ -17,6 +17,9 @@ public class Main extends Activity implements SensorEventListener {
  void note(String s){js("notice("+JSONObject.quote(s)+")");}
  public void onCreate(Bundle b){
   super.onCreate(b);
+  // Compatibility for EdgeSwitch records created before the dedicated shortcut
+  // was indexed; do not load the Toolbox WebView over the requested source.
+  if(SmartSelectActivity.isRoute(getIntent())){startActivity(new Intent(this,SmartSelectActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));finish();return;}
   transfer=new TransferController(this);pdfPreview=new PdfPreview(this);PdfPreview.purge(this);
   UpdateWatch.channel(this);UpdateWatch.ensureScheduled(this);UpdateDownload.clean(this);UpdateDownload.recover(this);
   sm=getSystemService(SensorManager.class);cm=getSystemService(CameraManager.class);
@@ -202,6 +205,7 @@ public class Main extends Activity implements SensorEventListener {
    if(op.equals("gps_stop")){gpsWanted=false;gpsAsk=false;stopGps();return;}
    if(op.equals("bt")&&"bluetooth_controller".equals(toolId)&&!active&&arg.isEmpty()){btAfterGrant=arg;btGeneration=toolGeneration;return;}
    if(!active)return;try{
+    if(op.equals("smart_select")&&"select_text_on_screen".equals(toolId)){startActivity(new Intent(Main.this,SmartSelectActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return;}
     if(op.equals("capture")){if(Build.VERSION.SDK_INT<29)note("Requires Android 10 or later");else startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(),40);}
     if(op.equals("end"))stopService(new Intent(Main.this,Capture.class));
     if(op.equals("power")&&Build.VERSION.SDK_INT>=33&&lamp!=null)cm.turnOnTorchWithStrengthLevel(lamp,Integer.parseInt(arg));
@@ -233,11 +237,11 @@ public class Main extends Activity implements SensorEventListener {
   sm.unregisterListener(this);getWindow().clearFlags(128);if(mode==-3){android.view.WindowManager.LayoutParams p=getWindow().getAttributes();p.screenBrightness=-1;getWindow().setAttributes(p);}
   if(lamp!=null){try{cm.setTorchMode(lamp,false);}catch(Exception e){}lamp=null;note("Off");}
  }
- public void onStart(){super.onStart();visible=true;}
- public void onPause(){active=false;transfer.pause();stop();if(permissionCode==0&&picker==null&&output==null)js("setToolForeground(false)");else if(permissionCode==0)js("if(liveLifecycle.length||peerVisibility)setToolForeground(false)");super.onPause();}
- public void onStop(){visible=false;transfer.stop();super.onStop();if(picker==null&&output==null)js("setToolForeground(false)");else js("if(liveLifecycle.length||peerVisibility)setToolForeground(false)");}
- public void onResume(){super.onResume();active=true;start(false);if(gpsWanted)locate();if(torchAfterGrant){torchAfterGrant=false;toggleTorch();}resumeBluetooth();js("if(typeof setToolForeground==='function')setToolForeground(true)");}
- public void onDestroy(){active=false;visible=false;transfer.destroy();stop();if(w!=null){w.destroy();w=null;}super.onDestroy();}
+ public void onStart(){super.onStart();if(w!=null)visible=true;}
+ public void onPause(){if(w==null){super.onPause();return;}active=false;transfer.pause();stop();if(permissionCode==0&&picker==null&&output==null)js("setToolForeground(false)");else if(permissionCode==0)js("if(liveLifecycle.length||peerVisibility)setToolForeground(false)");super.onPause();}
+ public void onStop(){if(w==null){super.onStop();return;}visible=false;transfer.stop();super.onStop();if(picker==null&&output==null)js("setToolForeground(false)");else js("if(liveLifecycle.length||peerVisibility)setToolForeground(false)");}
+ public void onResume(){super.onResume();if(w==null)return;active=true;start(false);if(gpsWanted)locate();if(torchAfterGrant){torchAfterGrant=false;toggleTorch();}resumeBluetooth();js("if(typeof setToolForeground==='function')setToolForeground(true)");}
+ public void onDestroy(){if(w==null){super.onDestroy();return;}active=false;visible=false;transfer.destroy();stop();if(w!=null){w.destroy();w=null;}super.onDestroy();}
  void start(boolean explicit){
   if(mode==-1){
    Intent i=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));

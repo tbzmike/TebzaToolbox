@@ -7,7 +7,7 @@ mkdir -p out/classes out/gen
 python3 generate.py
 "$B/aapt2" compile --dir res -o out/resources.zip
 "$B/aapt2" link -I "$J" --manifest AndroidManifest.xml -A assets --java out/gen -o out/base.apk out/resources.zip
-JAVA_SOURCES=(Main.java PdfPreview.java TransferController.java LocalTransfer.java Capture.java ReleasePolicy.java ReleaseMetadata.java UpdateWatch.java UpdatesActivity.java UpdateDownload.java UpdateTransfer.java UpdateAction.java UpdateApkProvider.java out/gen/za/co/tebza/toolbox/R.java)
+JAVA_SOURCES=(SmartSelectActivity.java SmartSelectService.java SmartSelectProjection.java SmartSelectProvider.java SmartSelectGeometry.java Main.java PdfPreview.java TransferController.java LocalTransfer.java Capture.java ReleasePolicy.java ReleaseMetadata.java UpdateWatch.java UpdatesActivity.java UpdateDownload.java UpdateTransfer.java UpdateAction.java UpdateApkProvider.java out/gen/za/co/tebza/toolbox/R.java)
 if [ -f "${ECJ:-../sdk/ecj.jar}" ]; then
  java -jar "${ECJ:-../sdk/ecj.jar}" -proc:none -1.8 -bootclasspath "$J:$B/core-lambda-stubs.jar" -d out/classes "${JAVA_SOURCES[@]}"
 else
