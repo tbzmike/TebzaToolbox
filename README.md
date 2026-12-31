@@ -10,9 +10,13 @@ Open the dedicated searchable **WhatsApp storage cleaner** utility. Grant each e
 
 - Tap any tile for local photo zoom, Android-supported media playback, PDF/text preview or an explicit read-only compatible document viewer. Long-press or tick to select; toggle drag selection to sweep across tiles, then turn it off to scroll. Review only selected files before acting.
 - Smart picks use exact SHA-256 with size grouping, retain the oldest known copy and tied/unknown timestamps conservatively, skip protected items, verified Sent paths, configurable large/age thresholds.
-- Protect important files persistently by their exact media identity. Cleanup copies and verifies originals in private temporary Trash before removal; restore exact original filenames, refuse collisions, permanently delete only explicitly selected backup copies. A held backup on the same storage may not free device space.
+- Protect important files persistently by their exact media identity. Cleanup copies and verifies originals in private temporary Trash before removal; restore exact original filenames, refuse collisions, permanently delete only explicitly selected backup copies. A held backup on the same storage may not free device space. Private Trash is removed by clearing Toolbox app data or uninstalling; restore or export important backups first.
 - Copy/move to a separate authorized local safe folder and verified ZIP backup; never overwrite. Empty nested folders are opt-in and rechecked, and only atomic nonrecursive removal is attempted. Android may deny direct removal even with a SAF grant; those folders stay untouched; media roots, main categories, restoration paths, private folders, chat databases and backups remain untouched. Reports distinguish media removed, backup bytes and permanent private-trash bytes; actual physical reclaimed bytes are not guaranteed. Save a local text report explicitly.
 - Where Android blocks media access, use WhatsApp’s own Settings → Storage and data → Manage storage; a public deep link to that exact internal screen is not guaranteed. No content uploads, telemetry, background scans or cross-profile access.
+
+### Release 0.2.18 verification
+
+The exact production APK passed the inherited Android 14/16 utility and Smart Select checks, Android 11/16 projection and Android 14/16 protected-screen checks, plus five separate synthetic WhatsApp cleaner native groups on Android 14 and Android 16. See [verification details](TOOLBOX_0_2_18_VERIFICATION.md).
 
 ## Get started
 
