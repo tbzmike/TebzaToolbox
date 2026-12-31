@@ -1,8 +1,18 @@
 # Tebza Toolbox
 
-An Android toolbox with 189 searchable entries for everyday tasks, measurements, camera work and calculations. Save favourites, use light or dark mode, and open individual tools directly from EdgeSwitch.
+An Android toolbox with 190 searchable entries for everyday tasks, measurements, camera work and calculations. Save favourites, use light or dark mode, and open individual tools directly from EdgeSwitch.
 
 **[Download the signed APK](https://github.com/tbzmike/TebzaToolbox/releases/latest)** · [All tools and launch links](tools.tsv) · [Release history](https://github.com/tbzmike/TebzaToolbox/releases)
+
+## WhatsApp storage cleaner
+
+Open the dedicated searchable **WhatsApp storage cleaner** utility. Grant each exact local media folder separately; no broad storage or root permission is requested. Standard WhatsApp and Business paths, legacy and separately exposed second/clone media folders can be selected. The Android provider may restrict some phones/profiles. Nothing scans or deletes automatically.
+
+- Tap any tile for local photo zoom, Android-supported media playback, PDF/text preview or an explicit read-only compatible document viewer. Long-press or tick to select; toggle drag selection to sweep across tiles, then turn it off to scroll. Review only selected files before acting.
+- Smart picks use exact SHA-256 with size grouping, retain the oldest known copy and tied/unknown timestamps conservatively, skip protected items, verified Sent paths, configurable large/age thresholds.
+- Protect important files persistently by their exact media identity. Cleanup copies and verifies originals in private temporary Trash before removal; restore exact original filenames, refuse collisions, permanently delete only explicitly selected backup copies. A held backup on the same storage may not free device space.
+- Copy/move to a separate authorized local safe folder and verified ZIP backup; never overwrite. Empty nested folders are opt-in and rechecked; media roots, main categories, restoration paths, private folders, chat databases and backups remain untouched. Reports distinguish media removed, backup bytes and permanent private-trash bytes; actual physical reclaimed bytes are not guaranteed. Save a local text report explicitly.
+- Where Android blocks media access, use WhatsApp’s own Settings → Storage and data → Manage storage; a public deep link to that exact internal screen is not guaranteed. No content uploads, telemetry, background scans or cross-profile access.
 
 ## Get started
 
@@ -35,7 +45,7 @@ Favourites, recent IDs, ruler calibration, theme, notes, lists and office drafts
 - Browser testing used simulated hardware and two local peers with loopback enabled. It does not validate physical phones, actual WiFi, OEM permissions, device sensors, or every function. Run verify.py with CHROME pointing to Chromium for the local tests. The source includes prebuilt local assets, icons and notices. Build scripts do not need npm dependencies.
 ## Launching tools
 
-All 189 tools declare names, individual drawable icons and explicit VIEW intents in the main launcher shortcut XML. EdgeSwitch 1.0.91 reads that file directly. Use Refresh app shortcuts in EdgeSwitch after installing. The phone launcher may display only a subset in its long-press menu. Add launcher icon is optional. No launcher aliases need to be enabled for search. Run python3 verify_shortcuts.py after building to validate compiled resources. tools.tsv lists all direct links. Example command
+All 190 tools declare names, individual drawable icons and explicit VIEW intents in the main launcher shortcut XML. EdgeSwitch 1.0.91 reads that file directly. Use Refresh app shortcuts in EdgeSwitch after installing. The phone launcher may display only a subset in its long-press menu. Add launcher icon is optional. No launcher aliases need to be enabled for search. Run python3 verify_shortcuts.py after building to validate compiled resources. tools.tsv lists all direct links. Example command
 
     adb shell am start -a android.intent.action.VIEW -d tebzatools://open/steel_sheet_mass -p za.co.tebza.toolbox
 

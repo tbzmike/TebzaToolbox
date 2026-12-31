@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="za.co.tebza.toolbox.wacleanertest">
+<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:label="WhatsApp cleaner test fixture"/>
+<instrumentation android:name="za.co.tebza.toolbox.WaCleanerInstrumentation" android:targetPackage="za.co.tebza.toolbox"/>
+</manifest>

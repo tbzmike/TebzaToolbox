@@ -29,7 +29,7 @@ with sync_playwright() as p:
  home();return [tools.length,fails]
 }""")
  print(result)
- assert result==[189,[]]
+ assert result==[190,[]]
  for q in ['Smart Select','Select Text']:
   page.fill('#query',q)
   assert page.locator('[data-id=select_text_on_screen]').count()==1

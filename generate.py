@@ -7,7 +7,7 @@ permissions="".join('<uses-permission android:name="android.permission.%s"/>'%x 
 m=f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{p}" android:versionCode="16" android:versionName="0.2.14">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 {permissions}
-<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+<queries><package android:name="com.whatsapp"/><package android:name="com.whatsapp.w4b"/><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
 <uses-feature android:name="android.hardware.microphone" android:required="false"/><uses-feature android:name="android.hardware.location" android:required="false"/><uses-feature android:name="android.hardware.bluetooth" android:required="false"/><uses-feature android:name="android.hardware.consumerir" android:required="false"/>
 <uses-permission android:name="android.permission.CAMERA"/>
 <uses-feature android:name="android.hardware.camera" android:required="false"/>
@@ -22,6 +22,9 @@ m=f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" packa
 <activity android:name=".SmartSelectActivity" android:theme="@style/SmartSelectTheme" android:exported="true" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode" android:taskAffinity="{p}.smartselect" android:launchMode="singleTask">
 <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="tebzatools" android:host="open" android:path="/select_text_on_screen"/></intent-filter>
 </activity>
+<activity android:name=".WhatsAppCleanerActivity" android:exported="true" android:label="WhatsApp storage cleaner" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize" android:resizeableActivity="true">
+<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="tebzatools" android:host="open" android:path="/whatsapp_storage_cleaner"/></intent-filter>
+</activity>
 <activity android:name=".Main" android:windowSoftInputMode="adjustResize" android:exported="true" android:configChanges="uiMode|orientation|screenSize|keyboardHidden|smallestScreenSize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="tebzatools" android:host="open"/></intent-filter>
@@ -34,7 +37,7 @@ v='<resources><string name="smart_select_service">Toolbox Smart Select (optional
 first=['compass','spirit_level','flashlight','ruler']
 for i,n in sorted(tools,key=lambda item:first.index(item[0]) if item[0] in first else len(first)):
  assert __import__('pathlib').Path('res/drawable-nodpi/tool_'+i+'.png').is_file()
- target='SmartSelectActivity' if i=='select_text_on_screen' else 'Main'
+ target='SmartSelectActivity' if i=='select_text_on_screen' else 'WhatsAppCleanerActivity' if i=='whatsapp_storage_cleaner' else 'Main'
  m+=f'''<activity-alias android:name=".tool.{i}" android:targetActivity=".{target}" android:icon="@drawable/tool_{i}" android:label="{html.escape(n)}" android:enabled="false" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>\n'''
  v+=f'<string name="tool_{i}">{html.escape(n)}</string>'
  s+=f'<shortcut android:shortcutId="{i}" android:enabled="true" android:shortcutShortLabel="@string/tool_{i}" android:shortcutLongLabel="@string/tool_{i}" android:icon="@drawable/tool_{i}"><intent android:action="android.intent.action.VIEW" android:targetPackage="{p}" android:targetClass="{p}.{target}" android:data="tebzatools://open/{i}"/></shortcut>'

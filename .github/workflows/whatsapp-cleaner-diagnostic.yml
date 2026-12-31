@@ -1,0 +1,97 @@
+name: Native WhatsApp cleaner diagnostic on exact Toolbox 0.2.14 base
+on:
+  push:
+    branches: [stage/whatsapp-cleaner-diagnostic]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build native utility and synthetic fixture (disposable signer)
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          keytool -genkeypair -alias ci -keystore "$temp/test.p12" -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 2 -dname CN=CI -storetype PKCS12
+          STOREPASS=android KEYSTORE="$temp/test.p12" bash build.sh
+          python3 verify_shortcuts.py
+          javac -d "$temp/host" WaMediaPolicy.java WaMediaPolicyTest.java
+          java -cp "$temp/host" za.co.tebza.toolbox.WaMediaPolicyTest
+          mkdir -p "$temp/classes" "$temp/dex" fixture
+          javac -source 8 -target 8 -cp "$ANDROID_JAR:out/classes" -d "$temp/classes" ci/wa_cleaner_probe/WaCleanerInstrumentation.java
+          "$BUILD_TOOLS/d8" --min-api 26 --lib "$ANDROID_JAR" --classpath out/classes --output "$temp/dex" $(find "$temp/classes" -name '*.class')
+          "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest ci/wa_cleaner_probe/AndroidManifest.xml -o "$temp/probe.apk"
+          (cd "$temp/dex"; zip -q "$temp/probe.apk" classes.dex)
+          "$BUILD_TOOLS/zipalign" -f 4 "$temp/probe.apk" "$temp/aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks "$temp/test.p12" --ks-pass pass:android --out fixture/wa-probe.apk "$temp/aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify fixture/wa-probe.apk
+          python3 - <<'PY'
+          import zipfile,hashlib
+          a=zipfile.ZipFile('out/ready.apk');b=zipfile.ZipFile('out/TebzaToolbox.apk')
+          entries=lambda z:{n for n in z.namelist() if not n.startswith('META-INF/')}
+          assert entries(a)==entries(b) and all(a.read(n)==b.read(n) for n in entries(a))
+          print('Exact native-test payload',hashlib.sha256(open('out/ready.apk','rb').read()).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cleaner-diagnostic-payload
+          path: |
+            out/TebzaToolbox.apk
+            out/ready.apk
+            fixture/wa-probe.apk
+  native:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+        phase: [scope,preview,clean,transfer,permissions]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cleaner-diagnostic-payload
+          path: .
+      - name: Prepare emulator and generated media
+        run: |
+          sudo chmod 666 /dev/kvm
+          if ! command -v ffmpeg; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          WA_PHASE: ${{ matrix.phase }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb install --no-incremental out/TebzaToolbox.apk
+            adb install --no-incremental fixture/wa-probe.apk
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            timeout 1500 python3 ci/whatsapp_cleaner_native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wa-cleaner-${{ matrix.api }}-${{ matrix.phase }}-diagnostics
+          path: runtime/
+          if-no-files-found: ignore

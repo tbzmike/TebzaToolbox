@@ -136,3 +136,4 @@ more('Connect','File transfer|Walkie talkie|WiFi call|IP camera|Music group|Devi
 
 
 tools.splice(tools.findIndex(t=>t.id==="screen_recorder")+1,0,{name:"Smart Select / Select Text",category:"Device",id:"select_text_on_screen",definition:{}})
+tools.splice(tools.findIndex(t=>t.id==="file_locker")+1,0,{name:"WhatsApp storage cleaner",category:"Device",id:"whatsapp_storage_cleaner",definition:{}})
