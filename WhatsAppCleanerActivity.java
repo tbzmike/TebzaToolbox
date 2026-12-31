@@ -45,6 +45,7 @@ public final class WhatsAppCleanerActivity extends Activity {
     private String accountFilter="",typeFilter="All media";
     private WaMediaStore.Report lastReport;
     private String pendingAction="";
+    private Uri pendingSafetyGrant;
     private List<WaMediaStore.Entry> pendingItems=Collections.emptyList();
     private WaMediaPreview preview;
     private final Set<Integer> dragVisited=new HashSet<>();
@@ -274,7 +275,7 @@ public final class WhatsAppCleanerActivity extends Activity {
             String[] names=list.stream().map(WaMediaStore.Entry::location).toArray(String[]::new);boolean[] select=new boolean[names.length];
             new AlertDialog.Builder(this).setTitle("Review empty folders (optional)").setMultiChoiceItems(names,select,(d,i,on)->select[i]=on).setPositiveButton("Remove ticked empty folders",(d,i)->{
                 List<WaMediaStore.Entry> chosen=new ArrayList<>();for(int j=0;j<select.length;j++)if(select[j])chosen.add(list.get(j));if(chosen.isEmpty())return;
-                new AlertDialog.Builder(this).setTitle("Remove "+chosen.size()+" selected empty folders?").setMessage("Emptiness and backup restoration paths are checked again before deletion. No files, media roots or main categories are touched.")
+                new AlertDialog.Builder(this).setTitle("Remove "+chosen.size()+" selected empty folders?").setMessage("Emptiness and backup restoration paths are checked again before deletion. Only Android’s nonrecursive empty-directory operation is used. Android may block direct folder removal even with a folder grant; those folders remain untouched. No files, media roots or main categories are touched.")
                     .setPositiveButton("Remove empty folders",(x,y)->run("Removing verified empty folders…",(c,p)->store.cleanFolders(chosen,c),this::operationFinished)).setNegativeButton("Cancel",null).show();
             }).setNegativeButton("Cancel",null).show();
         });
@@ -287,9 +288,11 @@ public final class WhatsAppCleanerActivity extends Activity {
             List<WaMediaStore.Entry> x=pendingItems;String action=pendingAction;pendingItems=Collections.emptyList();pendingAction="";
             if(x.isEmpty())return;
             run("Verifying safe destination…",(c,p)->store.destination(data),dest->{
-                new AlertDialog.Builder(this).setTitle((action.equals("zip")?"Create verified ZIP backup":action.equals("move")?"Move to safety":"Copy to safety")+" · "+x.size()+" files")
+                pendingSafetyGrant=dest;
+                AlertDialog confirm=new AlertDialog.Builder(this).setTitle((action.equals("zip")?"Create verified ZIP backup":action.equals("move")?"Move to safety":"Copy to safety")+" · "+x.size()+" files")
                     .setMessage("Destination: "+DocumentsContract.getTreeDocumentId(dest)+". Existing files are never overwritten. "+(action.equals("move")?"After an exact verified copy, eligible originals go to reversible trash. Protected files remain.":"Originals remain untouched."))
-                    .setPositiveButton("Confirm",(d,n)->run("Writing and verifying files…",(c,p)->action.equals("zip")?store.zip(x,dest,c,p):store.transfer(x,dest,action.equals("move"),c,p),this::operationFinished)).setNegativeButton("Cancel",null).show();
+                    .setPositiveButton("Confirm",(d,n)->{pendingSafetyGrant=null;run("Writing and verifying files…",(c,p)->{try{return action.equals("zip")?store.zip(x,dest,c,p):store.transfer(x,dest,action.equals("move"),c,p);}finally{store.releaseSafety(dest);}},this::operationFinished);}).setNegativeButton("Cancel",null).create();
+                confirm.setOnDismissListener(d->{if(dest.equals(pendingSafetyGrant)){pendingSafetyGrant=null;store.releaseSafety(dest);}});confirm.show();
             });return;
         }
         if(request==REPORT&&lastReport!=null){
@@ -348,5 +351,5 @@ public final class WhatsAppCleanerActivity extends Activity {
     }
     @Override public void onBackPressed(){if(busy){new AlertDialog.Builder(this).setTitle("Cancel operation?").setMessage("Completed verified operations remain recorded.").setPositiveButton("Cancel work",(d,n)->{if(stop!=null)stop.set(true);}).setNegativeButton("Continue",null).show();}else super.onBackPressed();}
     @Override protected void onPause(){super.onPause();if(preview!=null)preview.pause();}
-    @Override protected void onDestroy(){closing=true;if(stop!=null)stop.set(true);if(preview!=null)preview.dismiss();work.shutdownNow();images.shutdownNow();filterWorker.shutdownNow();thumbs.evictAll();main.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){closing=true;if(pendingSafetyGrant!=null){store.releaseSafety(pendingSafetyGrant);pendingSafetyGrant=null;}if(stop!=null)stop.set(true);if(preview!=null)preview.dismiss();work.shutdownNow();images.shutdownNow();filterWorker.shutdownNow();thumbs.evictAll();main.removeCallbacksAndMessages(null);super.onDestroy();}
 }

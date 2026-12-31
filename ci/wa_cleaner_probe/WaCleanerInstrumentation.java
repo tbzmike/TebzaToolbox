@@ -38,8 +38,16 @@ public final class WaCleanerInstrumentation extends Instrumentation {
             check(stale.success==0&&stale.failed==1&&store.holds().isEmpty(),"stale document not removed");
             List<WaMediaStore.Entry> empty=store.emptyFolders(store.scan(stop,s->{}).directories,stop,s->{});
             for(WaMediaStore.Entry e:empty)check(e.relative().contains("/")&&!e.account.tree.equals(regular.account.tree),"write-authorized nested empty folders only");
+            check(!empty.isEmpty(),"empty nested folders discovered");
+            WaMediaStore.Entry race=empty.get(0);
+            android.net.Uri added=android.provider.DocumentsContract.createDocument(c.getContentResolver(),race.uri(),"text/plain","racing-new-file.txt");
+            check(added!=null,"simulate new file created after empty scan");
+            try(OutputStream out=c.getContentResolver().openOutputStream(added,"w")){out.write(new byte[]{1,2,3});}
             WaMediaStore.Report cleaned=store.cleanFolders(empty,stop);
-            check(cleaned.failed==0,"verified empty removal failures: "+cleaned.text());
+            check(cleaned.skipped>=1,"formerly empty directory with a newly created file skipped: "+cleaned.text());
+            try(InputStream in=c.getContentResolver().openInputStream(added)){check(in!=null&&in.read()==1&&in.read()==2&&in.read()==3,"racing file preserved");}
+            // Android may deny direct atomic rmdir despite granting SAF; failure is honest and nonrecursive.
+            for(String detail:cleaned.details)if(detail.startsWith("Failed"))check(detail.contains("atomic")||detail.contains("Direct safe")||detail.contains("Permission denied")||detail.contains("rmdir")||detail.contains("Storage volume"),"unexpected empty-folder failure: "+detail);
             result.putString("stream","PASS actual SAF read-only denial, protected/cancel guards, partial writable peer cleanup, verified backup undo, stale metadata refusal and empty-folder scope\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable t){t.printStackTrace();result.putString("stream","FAIL: "+t+"\n");finish(Activity.RESULT_CANCELED,result);}

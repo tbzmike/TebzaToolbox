@@ -72,15 +72,22 @@ final class WaMediaStore {
     void acceptAccount(Intent i)throws IOException{
         Uri tree=i==null?null:i.getData();
         if(!externalTree(tree)||!WaMediaPolicy.validRoot(DocumentsContract.getTreeDocumentId(tree)))throw new IOException("Choose the exact WhatsApp or WhatsApp Business Media folder in device storage, not the parent, Databases or Backups.");
-        Account a=new Account(tree);take(tree,i);
-        if(!granted(tree,false))throw new IOException("Android did not grant durable read access");
-        Entry root=query(a,a.root,null);
-        if(root==null||!root.dir())throw new IOException("Selected media folder unavailable");
-        Set<String> set=accountsStored();set.add(tree.toString());if(!prefs.edit().putStringSet("accounts",set).commit())throw new IOException("Could not save folder permission");
+        Account a=new Account(tree);
+        for(Account existing:accounts())if(!existing.tree.equals(tree)&&(a.root.equals(existing.root)||a.root.startsWith(existing.root+"/")||existing.root.startsWith(a.root+"/")))throw new IOException("Media folders overlap an existing account grant. Choose distinct account media roots.");
+        int previous=grantFlags(tree);
+        try{
+            take(tree,i);
+            if(!granted(tree,false))throw new IOException("Android did not grant durable read access");
+            Entry root=query(a,a.root,null);
+            if(root==null||!root.dir())throw new IOException("Selected media folder unavailable");
+            Set<String> set=accountsStored();set.add(tree.toString());if(!prefs.edit().putStringSet("accounts",set).commit())throw new IOException("Could not save folder permission");
+        }catch(IOException|RuntimeException x){releaseNew(tree,previous);throw x;}
     }
     void forget(Account a){Set<String> set=accountsStored();set.remove(a.tree.toString());prefs.edit().putStringSet("accounts",set).commit();
         try{int f=0;for(UriPermission p:resolver.getPersistedUriPermissions())if(p.getUri().equals(a.tree)){if(p.isReadPermission())f|=Intent.FLAG_GRANT_READ_URI_PERMISSION;if(p.isWritePermission())f|=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;}if(f!=0)resolver.releasePersistableUriPermission(a.tree,f);}catch(RuntimeException ignored){}
     }
+    private int grantFlags(Uri tree){int f=0;try{for(UriPermission p:resolver.getPersistedUriPermissions())if(p.getUri().equals(tree)){if(p.isReadPermission())f|=Intent.FLAG_GRANT_READ_URI_PERMISSION;if(p.isWritePermission())f|=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;}}catch(RuntimeException ignored){}return f;}
+    private void releaseNew(Uri tree,int previous){int extra=grantFlags(tree)&~previous;if(extra!=0)try{resolver.releasePersistableUriPermission(tree,extra);}catch(RuntimeException ignored){}}
     void take(Uri tree,Intent i)throws IOException{
         int f=i.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         if((f&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0)throw new IOException("No read permission");
@@ -287,11 +294,13 @@ final class WaMediaStore {
         catch(Exception e){r.fail(h.e.name+": "+error(e));}
         return r;
     }
-    Uri destination(Intent i)throws IOException{
+    private final Map<Uri,Integer> safetyGrants=new HashMap<>();
+    synchronized void releaseSafety(Uri t){Integer flags=safetyGrants.remove(t);if(flags!=null)releaseNew(t,flags);}
+    synchronized Uri destination(Intent i)throws IOException{
         Uri t=i==null?null:i.getData();if(!externalTree(t))throw new IOException("Choose a local device-storage folder, not a cloud provider.");
         List<String> roots=new ArrayList<>();for(Account a:accounts())roots.add(a.root);
         if(!WaMediaPolicy.safeDestination(DocumentsContract.getTreeDocumentId(t),roots))throw new IOException("Choose a separate safe folder such as Documents or Download; not WhatsApp media, backups or app containers.");
-        take(t,i);if(!granted(t,true))throw new IOException("Destination read and write permission is required");return t;
+        int prior=grantFlags(t);try{take(t,i);if(!granted(t,true))throw new IOException("Destination read and write permission is required");safetyGrants.put(t,prior);return t;}catch(IOException|RuntimeException x){releaseNew(t,prior);throw x;}
     }
     Report transfer(List<Entry> entries,Uri dest,boolean move,AtomicBoolean cancel,Progress progress){
         Report r=new Report(move?"Move to safety (verified copy + reversible removal)":"Copy to safety",entries.size());String parent=DocumentsContract.getTreeDocumentId(dest);
@@ -351,10 +360,30 @@ final class WaMediaStore {
         for(Entry e:directories){check(cancel);if(!pinned(e))try{if(empty(e,protectedHolds))result.add(e);}catch(IOException ignored){}}
         return result;
     }
+    /** ExternalStorageProvider deleteDocument may delete a directory recursively.
+     * Never use it for an empty-folder cleanup because another app could create
+     * a file between the emptiness check and deletion. rmdir is atomic and
+     * cannot delete a nonempty directory. SAF-only access may not allow it. */
+    private void removeEmptyAtomically(Entry e)throws Exception{
+        android.os.storage.StorageManager sm=(android.os.storage.StorageManager)c.getSystemService(Context.STORAGE_SERVICE);
+        if(Build.VERSION.SDK_INT<30||sm==null)throw new IOException("Safe nonrecursive folder removal unavailable; use WhatsApp storage settings");
+        String volume=e.id.substring(0,e.id.indexOf(':'));File volumeDir=null;
+        for(android.os.storage.StorageVolume v:sm.getStorageVolumes()){
+            if(("primary".equals(volume)&&v.isPrimary())||(v.getUuid()!=null&&v.getUuid().equalsIgnoreCase(volume))){if(android.os.Environment.MEDIA_MOUNTED.equals(v.getState()))volumeDir=v.getDirectory();break;}
+        }
+        if(volumeDir==null)throw new IOException("Storage volume not writable");
+        File canonicalVolume=volumeDir.getCanonicalFile();
+        File basePath=new File(canonicalVolume,e.account.root.substring(e.account.root.indexOf(':')+1));
+        File selectedPath=new File(canonicalVolume,e.id.substring(e.id.indexOf(':')+1));
+        File base=basePath.getCanonicalFile(),path=selectedPath.getCanonicalFile();
+        if(!base.equals(basePath)||!path.equals(selectedPath)||!path.getPath().equals(base.getPath()+"/"+e.relative())||!path.isDirectory())throw new IOException("Direct safe folder access unavailable or symbolic path refused");
+        java.lang.Process command=new ProcessBuilder("/system/bin/rmdir",path.getPath()).redirectErrorStream(true).start();
+        try{if(!command.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)||command.exitValue()!=0)throw new IOException("Android blocked atomic empty-folder removal or the folder is no longer empty; nothing recursively deleted");}finally{command.destroy();}
+    }
     Report cleanFolders(List<Entry> directories,AtomicBoolean cancel){
         Report r=new Report("Empty media folders",directories.size());List<Hold> protectedHolds=holds();for(Entry e:directories)try{
             check(cancel);if(pinned(e)||!empty(e,protectedHolds)){r.skip(e.location()+": not confirmed empty or protected");continue;}
-            if(!DocumentsContract.deleteDocument(resolver,e.uri()))throw new IOException("Provider refused folder removal");
+            removeEmptyAtomically(e);
             r.good(e.location());
         }catch(Exception x){r.fail(e.location()+": "+error(x));}return r;
     }
