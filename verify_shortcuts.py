@@ -16,7 +16,7 @@ with zipfile.ZipFile(apk) as z:
   def attr(k):return re.search('android:'+k+r'\(\w+\)=@?"?([^"\s]+)',row).group(1)
   i=attr('shortcutId')
   assert i not in seen and i in catalog and '0xffffffff' in row and row.count('E: intent (')==1
-  assert attr('targetPackage')=='za.co.tebza.toolbox' and attr('targetClass')==('za.co.tebza.toolbox.SmartSelectActivity' if i=='select_text_on_screen' else 'za.co.tebza.toolbox.Main')
+  assert attr('targetPackage')=='za.co.tebza.toolbox' and attr('targetClass')==('za.co.tebza.toolbox.SmartSelectActivity' if i=='select_text_on_screen' else 'za.co.tebza.toolbox.WhatsAppCleanerActivity' if i=='whatsapp_storage_cleaner' else 'za.co.tebza.toolbox.Main')
   assert attr('action')=='android.intent.action.VIEW' and attr('data')=='tebzatools://open/'+i
   assert attr('shortcutShortLabel')==attr('shortcutLongLabel')
   typ,n,v=entries[attr('shortcutShortLabel')]
@@ -27,4 +27,4 @@ with zipfile.ZipFile(apk) as z:
   assert png.startswith(b'\x89PNG')
   art.add(hashlib.sha256(png).digest());seen.add(i);names.add(' '.join(catalog[i].lower().split()));urls.add(attr('data'))
  print('IDs, names, icons, routes:',len(seen),len(names),len(art),len(urls))
- assert seen==catalog.keys() and len(names)==len(art)==len(urls)==189
+ assert seen==catalog.keys() and len(names)==len(art)==len(urls)==190

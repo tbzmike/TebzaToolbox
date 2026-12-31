@@ -10,7 +10,7 @@ head -c 262144 /dev/urandom > fixture/fixture-files/random.bin
 for name in next wrong-package; do
  package=za.co.tebza.toolbox
  [ "$name" != wrong-package ] || package=za.co.tebza.fake
- printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="20" android:versionName="0.2.18"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:label="Verification fixture" android:hasCode="false"/></manifest>' "$package" > fixture/fixture-manifest.xml
+ printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="21" android:versionName="0.2.19"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:label="Verification fixture" android:hasCode="false"/></manifest>' "$package" > fixture/fixture-manifest.xml
  "$B/aapt2" link -I "$J" --manifest fixture/fixture-manifest.xml -A fixture/fixture-files -o fixture/fixture-unsigned.apk
  "$B/zipalign" -f 4 fixture/fixture-unsigned.apk fixture/fixture-aligned.apk
  "$B/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out fixture/fixture-assets/"$name".apk fixture/fixture-aligned.apk

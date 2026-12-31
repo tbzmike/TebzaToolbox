@@ -83,6 +83,11 @@ function extra(t){
  for(let [name,value] of Object.entries({'Power':'E0E040BF','Vol +':'E0E0E01F','Vol −':'E0E0D02F','Mute':'E0E0F00F','CH +':'E0E048B7','CH −':'E0E008F7','Send code':''}))button(name,()=>{let c=value||$('code').value;if(!/^[a-f0-9]{8}$/i.test(c))throw Error('Enter eight hex digits');act('ir',c)})
  return}
  if(id==='bluetooth_controller'){html('<p>Paired Bluetooth Classic serial devices (SPP)</p><input id="address" placeholder="Device MAC address"><input id="command" placeholder="Command">');startOnEntry(()=>act('bt'));button('List paired',()=>act('bt'));button('Send',()=>act('bt',$('address').value+$('command').value));return}
+ if(id==='whatsapp_storage_cleaner'){
+  html('<p>Review WhatsApp media, protect important items, choose exact duplicates or large/old files and keep verified undo copies. Only explicitly granted Android media folders are accessed. No chat databases, backups or uploads.</p>');
+  button('Open WhatsApp storage cleaner',()=>N.action?.('whatsapp_cleaner',''));
+  startOnEntry(()=>N.action?.('whatsapp_cleaner',''));notice('Local storage cleaner','Select and preview files before any removal.');return
+ }
  if(id==='select_text_on_screen'){
   html('<p>Select text or an image directly from the current app. Enable the dedicated Smart Select accessibility service once in Android Settings; then open the Smart Select / Select Text shortcut from EdgeSwitch while the desired app is visible. Your capture is local and one-shot. Secure screens cannot be captured. The result screenshot toggle only affects Smart Select itself.</p>');
   button('Set up or select this screen',()=>N.action?.('smart_select',''));notice('Smart Select','Drag a rectangle, adjust its handles, then Read text, Copy, Save or Share. Offline English OCR.');return

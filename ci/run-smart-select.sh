@@ -4,7 +4,7 @@ mkdir -p runtime
 adb shell input keyevent 82
 adb install fixture/baseline-test.apk
 adb install -r out/TebzaToolbox.apk
-adb shell dumpsys package za.co.tebza.toolbox | grep -F "versionName=0.2.17"
+adb shell dumpsys package za.co.tebza.toolbox | grep -F "versionName=0.2.18"
 echo "PASS same-certificate test upgrade from 0.2.14 baseline"
 adb install fixture/smart-fixture.apk
 set +e
