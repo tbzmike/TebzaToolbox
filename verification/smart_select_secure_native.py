@@ -53,9 +53,14 @@ time.sleep(8)
 root=ui();actual=[n.get('text','') for n in root.iter('node') if n.get('text','')]
 if any(v=='Read text' for v in actual):
  screenshot=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).convert('RGB');colors=Counter(screenshot.getdata())
- red=sum(v for (r,g,b),v in colors.items() if r>175 and g<60 and 25<b<110)
- green=sum(v for (r,g,b),v in colors.items() if r<60 and g>105 and 50<b<160)
- assert red<1000 and green<1000,(red,green)
+ red=sum(v for (r,g,b),v in colors.items() if abs(r-227)<=8 and abs(g-24)<=8 and abs(b-65)<=8)
+ green=sum(v for (r,g,b),v in colors.items() if abs(r-22)<=8 and abs(g-161)<=8 and abs(b-104)<=8)
+ # Exclude Smart Select's teal UI from source-color evidence. Require the actual image center to be black too.
+ region=find('Screen region selector')
+ x1,y1,x2,y2=map(int,re.findall(r'\d+',region.get('bounds')))
+ inner=screenshot.crop((int(x1+.35*(x2-x1)),int(y1+.3*(y2-y1)),int(x1+.65*(x2-x1)),int(y1+.7*(y2-y1))))
+ black=sum(1 for r,g,b in inner.getdata() if max(r,g,b)<10)
+ assert red==0 and green==0 and black>=.98*inner.width*inner.height,(red,green,black,inner.size)
  print('Projection review contains no protected synthetic source artwork',flush=True)
 else:
  assert any('blank or protected' in v.lower() for v in actual),actual
