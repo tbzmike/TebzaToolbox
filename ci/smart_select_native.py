@@ -30,8 +30,16 @@ def exact():
  assert 'Error' not in out,out
 def grant():
  service='za.co.tebza.toolbox/za.co.tebza.toolbox.SmartSelectService'
- sh('settings','put','secure','enabled_accessibility_services',service);sh('settings','put','secure','accessibility_enabled','1')
- for _ in range(25):
+ # Package enable publication can be asynchronous on Android 16. Wait
+ # for system settings to settle before restoring the already-authorized
+ # synthetic fixture, and retry if Android cleared the premature entry.
+ time.sleep(2.5)
+ for attempt in range(3):
+  sh('settings','put','secure','enabled_accessibility_services',service);sh('settings','put','secure','accessibility_enabled','1')
+  time.sleep(1.5)
+  if service in sh('settings','get','secure','enabled_accessibility_services'):break
+  time.sleep(1.5)
+ for _ in range(35):
   d=sh('dumpsys','accessibility')
   if re.search(r'Bound services:\{[^}]*Toolbox Smart Select',d):return
   time.sleep(.3)
@@ -84,8 +92,16 @@ grant()
 # Freeze+revoke selected service before restoring package; explicit synthetic owner consent.
 revoke();sh('pm','disable-user','--user','0','za.co.tebza.toolbox');source()
 sh('pm','enable','--user','0','za.co.tebza.toolbox');grant();exact();overlay()
-a=screen();time.sleep(.62);b=screen();w,h=a.size
-assert any(a.getpixel((int(w*.08),int(h*y)))!=b.getpixel((int(w*.08),int(h*y))) for y in [.08,.12,.16,.20]),'Live source image did not change while overlay open'
+seen=set()
+for pause in [.17,.29,.37,.11,.43,.23,.31]:
+ pic=screen();w,h=pic.size
+ # Sample the unobscured left edge of the animated native top art.
+ r,g,b=pic.getpixel((int(w*.08),int(h*.15)))
+ if abs(r-227)<=10 and abs(g-24)<=10 and abs(b-65)<=10:seen.add('red')
+ if abs(r-120)<=10 and abs(g-55)<=10 and abs(b-225)<=10:seen.add('purple')
+ if len(seen)==2:break
+ time.sleep(pause)
+assert seen=={'red','purple'},'Live native source did not show both animation phases: '+str(seen)
 print('LIVE SOURCE RESUMED / PIXELS CHANGED / NO CAPTURE BEFORE SELECTION PASS',flush=True)
 # The source is visible under our overlay, and user draws then confirms.
 shape('rect');region('rect');find('Captured selected region only');r=saved_png();assert r.width>20 and r.height>20 and r.getpixel((2,2))[3]==255,r.size
