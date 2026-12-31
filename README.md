@@ -117,3 +117,9 @@ Android regression guard: all local HTML script/style filenames now conform to t
 - EdgeSwitch exact-rule integration (when its corresponding release is installed and configured): once you have authorized the Toolbox Smart Select service in Android, select that service in Accessibility Keep Alive, enable **Revoke when actually frozen** and **Restore only through matching exact rules**, then add an **Enable accessibility** action scoped to publisher shortcut ID `select_text_on_screen`. The matching shortcut may restore the prior authorization after thaw; other Toolbox shortcuts must not restore it. Do not select a permanent freezer exception. The Android service label is **Toolbox Smart Select (optional)**. If the service is intentionally disabled, reauthorize in Android rather than overriding that decision.
 
 - **Result screenshot protection:** Smart Select protects its own preview and text-result windows by default. Toggle **Allow screenshots of results** to opt in to screenshots of Smart Select itself. This setting persists; it never clears Android screen protection of any other app. Secure or DRM-protected source windows remain unavailable/blank even with the toggle on.
+
+
+### Tebza Toolbox 0.2.15 — Smart Select reconnection
+- Bounded, user-initiated window discovery after service reconnection: wait up to 3 seconds for a stable visible source, briefly request window inventory changes without reading event contents, clear only the local accessibility window cache when supported, confirm window ID, package and bounds before and after one screenshot, and stop after 5.5 seconds. No background screen monitoring or automatic regrant.
+- No changes to the 189 utility routes, offline OCR, image cropping, capture authorization, user-owned result protection settings or secure app restrictions.
+- EdgeSwitch must use the corrected independent launch gateway to retain the original visible source task.

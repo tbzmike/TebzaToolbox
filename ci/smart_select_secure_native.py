@@ -35,7 +35,7 @@ for own in [False,True]:
   tap(toggle);tap(find('Close',exact=True));launch()
  assert (find('Allow screenshots of Smart Select results only').get('checked')=='true')==own
  root=ui();actual=[n.get('text','') for n in root.iter('node') if n.get('text','')]
- statuses=[v for v in actual if any(x in v.lower() for x in ('this app protects its screen','android refused the screenshot','blank or protected screen','no visible app window found'))]
+ statuses=[v for v in actual if any(x in v.lower() for x in ('this app protects its screen','android refused the screenshot','blank or protected screen','no stable visible app window found'))]
  assert statuses and not any(v=='Read text' for v in actual),actual
  print('A11y source secure refusal, own screenshots',own,':',statuses,flush=True)
  tap(find('Close',exact=True))

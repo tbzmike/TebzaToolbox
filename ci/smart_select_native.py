@@ -56,8 +56,22 @@ print('FIRST USE DENIED: no automatic permission',flush=True)
 sh('settings','put','secure','enabled_accessibility_services','za.co.tebza.toolbox/za.co.tebza.toolbox.SmartSelectService')
 sh('settings','put','secure','accessibility_enabled','1')
 time.sleep(2)
-launch()
+# Real process freeze/revoke, then immediate native grant and exact shortcut
+# while original synthetic source is visible. No UiAutomation during capture.
+sh('pm','disable-user','--user','0','za.co.tebza.toolbox')
+sh('settings','delete','secure','enabled_accessibility_services')
+sh('settings','put','secure','accessibility_enabled','0')
+sh('am','force-stop','za.co.tebza.smartfixture')
+sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source')
+time.sleep(.8)
+sh('pm','enable','--user','0','za.co.tebza.toolbox')
+sh('settings','put','secure','enabled_accessibility_services','za.co.tebza.toolbox/za.co.tebza.toolbox.SmartSelectService')
+sh('settings','put','secure','accessibility_enabled','1')
+result=sh('am','start','-W','-a','android.intent.action.VIEW','-d','tebzatools://open/select_text_on_screen','-n','za.co.tebza.toolbox/.SmartSelectActivity')
+assert 'Error' not in result,result
+time.sleep(8)
 n=find('Screen region selector',30)
+print('FRESH SERVICE RESTORE AFTER PACKAGE DISABLE AND IMMEDIATE EXACT NATIVE SHORTCUT PASS',flush=True)
 find('Read text')
 # Own results protected by default. Explicit opt-in makes only this window capturable.
 def art_counts(pix):

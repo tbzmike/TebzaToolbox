@@ -12,6 +12,7 @@ import android.hardware.HardwareBuffer;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Display;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -29,18 +30,26 @@ public final class SmartSelectService extends AccessibilityService {
  private boolean busy=false;
  @Override public void onServiceConnected() {
   super.onServiceConnected();
-  AccessibilityServiceInfo info=getServiceInfo();
-  if(info!=null){info.eventTypes=0;setServiceInfo(info);}
+  windowEvents(false);
   connected=this;
  }
  @Override public void onAccessibilityEvent(AccessibilityEvent e) {} // no event processing
  @Override public void onInterrupt() {cancel();}
  @Override public boolean onUnbind(android.content.Intent i){cancel();if(connected==this)connected=null;return super.onUnbind(i);}
  @Override public void onDestroy(){cancel();if(connected==this)connected=null;super.onDestroy();}
- void cancel(){serial++;busy=false;main.removeCallbacksAndMessages(null);}
+ private void windowEvents(boolean pending){
+  // During an explicit request only, ask Android to refresh its interactive
+  // window inventory on transitions. Events themselves are never inspected.
+  try{AccessibilityServiceInfo info=getServiceInfo();if(info!=null){
+   int desired=pending?AccessibilityEvent.TYPE_WINDOWS_CHANGED:0;
+   if(info.eventTypes!=desired){info.eventTypes=desired;setServiceInfo(info);}
+  }}catch(RuntimeException ignored){}
+ }
+ void cancel(){serial++;busy=false;main.removeCallbacksAndMessages(null);windowEvents(false);}
  private static final class Target {
-  int id,layer; Rect bounds; ArrayList<Rect> sensitive=new ArrayList<>();
-  Target(int i,int l,Rect b){id=i;layer=l;bounds=b;}
+  int id,layer; String pkg; Rect bounds; ArrayList<Rect> sensitive=new ArrayList<>();
+  Target(int i,int l,String p,Rect b){id=i;layer=l;pkg=p;bounds=b;}
+  boolean same(Target other){return other!=null&&id==other.id&&pkg.equals(other.pkg)&&bounds.equals(other.bounds);}
  }
  private Target target() {
   List<AccessibilityWindowInfo> windows=getWindows(); Target best=null;
@@ -57,7 +66,7 @@ public final class SmartSelectService extends AccessibilityService {
      Rect b=new Rect();window.getBoundsInScreen(b);
      if(b.isEmpty()||(best!=null&&window.getLayer()<=best.layer))continue;
      if(bestRoot!=null)bestRoot.recycle();
-     best=new Target(window.getId(),window.getLayer(),b);bestRoot=root;root=null;
+     best=new Target(window.getId(),window.getLayer(),pkg.toString(),b);bestRoot=root;root=null;
     }finally{if(root!=null)root.recycle();}
    }
    if(bestRoot==null)return null;
@@ -85,16 +94,41 @@ public final class SmartSelectService extends AccessibilityService {
   if(Build.VERSION.SDK_INT<30){out.done(null,"Accessibility capture needs Android 11 or newer.");return;}
   if(getSystemService(KeyguardManager.class).isKeyguardLocked()){out.done(null,"Unlock your phone first.");return;}
   if(busy){out.done(null,"A selection is already in progress.");return;}
-  long token=++serial;busy=true;
-  main.postDelayed(()->{
-   if(serial!=token)return;
-   try {
-    final Target target=target();
-    if(target==null){busy=false;out.done(null,"No visible app window found. Return to your app and open the shortcut again, or use Android screen sharing.");return;}
+  long token=++serial;busy=true;windowEvents(true);
+  // After thaw, a connected AccessibilityService can briefly have no
+  // accessible application window. Wait only within this user-initiated
+  // request; never collect screen events or retry the screenshot itself.
+  long discoverUntil=SystemClock.uptimeMillis()+3000;
+  main.postDelayed(()->discover(token,discoverUntil,null,out),220);
+  main.postDelayed(()->{if(serial==token&&busy){cancel();out.done(null,"The screenshot timed out.");}},5500);
+ }
+ private void fail(long token,Result out,String reason){
+  if(serial!=token)return;cancel();out.done(null,reason);
+ }
+ private void discover(long token,long discoverUntil,Target first,Result out){
+  if(serial!=token||!busy)return;
+  try {
+   if(getSystemService(KeyguardManager.class).isKeyguardLocked()){fail(token,out,"Unlock your phone first.");return;}
+   if(SystemClock.uptimeMillis()>=discoverUntil){fail(token,out,"No stable visible app window found. Return to your app and open the shortcut again, or use Android screen sharing.");return;}
+   // Clear only this service's Accessibility cache on a pending explicit request.
+   // A just-rebound connection may otherwise reuse the pre-gateway window list.
+   if(Build.VERSION.SDK_INT>=33)clearCache();
+   Target current=target();
+   if(current==null){main.postDelayed(()->discover(token,discoverUntil,first,out),250);return;}
+   if(first==null){main.postDelayed(()->discover(token,discoverUntil,current,out),160);return;}
+   if(!first.same(current)){fail(token,out,"The source window changed; try again.");return;}
+   // Reuse safety masks from both observations; never substitute another
+   // app or take more than one Android screenshot in the same session.
+   current.sensitive.addAll(first.sensitive);
+   capture(token,current,out);
+  }catch(Exception e){fail(token,out,e.getMessage()==null?"Screen capture unavailable.":e.getMessage());}
+ }
+ private void capture(long token,Target target,Result out){
+  if(serial!=token||!busy)return;
+  try {
     TakeScreenshotCallback cb=new TakeScreenshotCallback(){
      @Override public void onFailure(int error){
-      if(serial!=token)return;busy=false;main.removeCallbacksAndMessages(null);
-      out.done(null,error==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW?"This app protects its screen. Smart Select cannot capture it.":"Android refused the screenshot ("+error+"). Try again from the visible app.");
+      if(serial!=token)return;fail(token,out,error==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW?"This app protects its screen. Smart Select cannot capture it.":"Android refused the screenshot ("+error+"). Try again from the visible app.");
      }
      @Override public void onSuccess(ScreenshotResult result){
       Bitmap software=null;
@@ -113,7 +147,7 @@ public final class SmartSelectService extends AccessibilityService {
        }
        // Re-check the app identity and sensitivity masks after the one shot.
        Target after=target();
-       if(after==null||after.id!=target.id||!after.bounds.equals(target.bounds))throw new IllegalStateException("The source window changed; try again.");
+       if(!target.same(after))throw new IllegalStateException("The source window changed; try again.");
        target.sensitive.addAll(after.sensitive);
        if(!target.sensitive.isEmpty()){
         // If screenshot geometry differs, fail closed; never reveal an uncertain mask.
@@ -124,16 +158,14 @@ public final class SmartSelectService extends AccessibilityService {
        }
        if(blank(software))throw new IllegalStateException("Blank or protected screen. Smart Select will not try to bypass it.");
        if(serial!=token){software.recycle();return;}
-       busy=false;main.removeCallbacksAndMessages(null);Bitmap accepted=software;software=null;out.done(accepted,null);
-      }catch(Exception e){if(serial==token){busy=false;out.done(null,e.getMessage()==null?"Screenshot unavailable.":e.getMessage());}}
+       cancel();Bitmap accepted=software;software=null;out.done(accepted,null);
+      }catch(Exception e){fail(token,out,e.getMessage()==null?"Screenshot unavailable.":e.getMessage());}
       finally{if(software!=null)software.recycle();}
      }
     };
     if(Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(target.id,getMainExecutor(),cb);
     else takeScreenshot(Display.DEFAULT_DISPLAY,getMainExecutor(),cb);
-   }catch(Exception e){busy=false;out.done(null,e.getMessage()==null?"Screen capture unavailable.":e.getMessage());}
-  },220);
-  main.postDelayed(()->{if(serial==token&&busy){serial++;busy=false;out.done(null,"The screenshot timed out.");}},4500);
+   }catch(Exception e){fail(token,out,e.getMessage()==null?"Screen capture unavailable.":e.getMessage());}
  }
  static boolean blank(Bitmap b){
   // Reject all-black / nearly black protected pixels (ordinary dark themes
