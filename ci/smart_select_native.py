@@ -238,6 +238,13 @@ time.sleep(.5);pic,box=one_word(w,h,8);pic.save('runtime/coarse-letter.png')
 assert box[2]-box[0]<(r-l)*.5,'Handle did not narrow highlighted word to a letter'
 rawtap(w/2-54*d,114*d);clip_check('T',w,h)
 print('COARSE PROVIDER LIVE OCR LETTER HANDLE AND EXACT CLIPBOARD PASS',flush=True)
+# Select the complete two-line paragraph from first word to final visible letter.
+w,h,d=start_text_fixture('coarse');rawtap(.29*w,.48*h);pic,(l,t,r,b)=one_word(w,h,45)
+sh('input','swipe',str(round(r)),str(round(b+5*d)),str(round(.91*w)),str(round(.56*h)),'900')
+time.sleep(.5);pic,pts=selected_pixels(w,h);pic.save('runtime/coarse-paragraph.png')
+assert len(pts)>200 and max(y for x,y in pts)-min(y for x,y in pts)>50*d,'Did not highlight separately on two lines'
+rawtap(w/2-54*d,114*d);clip_check('TEBZA TEST\nSCREEN TEXT',w,h)
+print('COARSE PROVIDER TWO-LINE PARAGRAPH AND MATCHING CLIPBOARD PASS',flush=True)
 # An app that draws text on Canvas exposes no native characters; only the
 # explicit labelled OCR region operation may recognize it.
 time.sleep(2);sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','canvas','true');time.sleep(1);exact();overlay()
