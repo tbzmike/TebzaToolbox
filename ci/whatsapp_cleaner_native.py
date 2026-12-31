@@ -21,6 +21,7 @@ def node(word,timeout=25,contains=False):
  while True:
   root=tree()
   for n in root.iter('node'):
+   if n.get('class')=='android.widget.EditText' and word!='Search WhatsApp media':continue
    s=[n.get('text',''),n.get('content-desc','')]
    if any((word.casefold() in x.casefold()) if contains else word.casefold()==x.casefold() for x in s):
     x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds','[0,0][0,0]')))
@@ -57,6 +58,7 @@ def add_account(business=False):
 def scan():
  tap('Scan media');wait('Scan complete.',60,True)
 def close_preview():tap('‹ Close')
+def tap_tile(name):tap(name+' · ',contains=True)
 def mark(name):
  setsearch(name);tap('Select '+name);wait('1 selected',20,True)
 def review():tap('Review selected');wait('Selected 1 /',20,True)
@@ -113,7 +115,7 @@ def main():
  add_account();add_account(True);scan()
  wait('2 granted media folders',20,True)
  if phase in ('scope','clean'):
-  setsearch('pinned-duplicate.png');tap('pinned-duplicate.png');wait('Photo preview',30,True);tap('Zoom +');wait('1.3x zoom',20,True);tap('Protect · never delete');wait('Protected · unpin',20,True);close_preview()
+  setsearch('pinned-duplicate.png');tap_tile('pinned-duplicate.png');wait('Photo preview',30,True);tap('Zoom +');wait('1.3x zoom',20,True);tap('Protect · never delete');wait('Protected · unpin',20,True);close_preview()
   clearsearch();tap('Smart picks ▾');tap('Exact duplicates · keep oldest');wait('2 selected',60,True);review()
   first=wait('Selected 1 / 2').get('text');current=tree()
   assert any(x in ET.tostring(current,encoding='unicode') for x in ['new-duplicate.png','business-duplicate.png'])
@@ -138,7 +140,7 @@ def main():
   print('PASS_CLEAN: exact duplicate removal with backup, pinned/oldest/backup/chat boundaries, exact undo and cancellation')
  elif phase=='preview':
   for name,expect in [('sent-photo.png','Photo preview'),('sample.mp4','Video ready'),('voice.ogg','Audio ready'),('sample.pdf','PDF page 1 / 1'),('sample.txt','SYNTHETIC receipt text only')]:
-   setsearch(name);tap(name);wait(expect,40,True)
+   setsearch(name);tap_tile(name);wait(expect,40,True)
    if name.endswith('.mp4'):tap('Play');wait('Playing video',20,True)
    if name.endswith('.ogg'):tap('Play');wait('Playing',20,True)
    close_preview()
