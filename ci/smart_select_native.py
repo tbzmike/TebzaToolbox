@@ -153,7 +153,7 @@ def live_text_ready():
  return w,h,d
 def highlight(w,h,name='live-text-highlight.png'):
  pic=screen();center=pic.crop((int(.07*w),int(.35*h),int(.94*w),int(.64*h)))
- n=sum(1 for r,g,b in center.getdata() if 100<r<180 and g>195 and b>175)
+ n=sum(1 for r,g,b in center.getdata() if 170<r<220 and g>225 and b>215)
  assert n>100,'Actual source word highlight not visible: '+str(n)
  pic.save('runtime/'+name)
 def clip_check(value,w,h):
@@ -189,7 +189,7 @@ time.sleep(2);source();exact();overlay();w,h,d=live_text_ready()
 for attempt in range(3):
  rawtap(.29*w,.48*h);time.sleep(.6)
  pic=screen();center=pic.crop((int(.07*w),int(.35*h),int(.94*w),int(.64*h)))
- if sum(1 for r,g,b in center.getdata() if 100<r<180 and g>195 and b>175)>100:break
+ if sum(1 for r,g,b in center.getdata() if 170<r<220 and g>225 and b>215)>100:break
  # Wait for the bounded native text eligibility/index check; do not tap another action.
  time.sleep(1.2)
 else:raise AssertionError('Native live text highlight not available for direct Share')
@@ -202,6 +202,42 @@ else:raise AssertionError('Direct live text share chooser did not open')
 time.sleep(2);sh('input','keyevent','4');time.sleep(1)
 if re.search(r'(topResumedActivity|ResumedActivity|Resumed:).*com.android.intentresolver',sh('dumpsys','activity','activities')):sh('input','keyevent','4');time.sleep(1)
 print('DIRECT LIVE TEXT SHARE CHOOSER PASS',flush=True)
+# Real WebView and a deliberately inaccurate accessibility provider:
+# repeated paragraph rectangles must not paint a paragraph for a word.
+def start_text_fixture(flag):
+ time.sleep(2);sh('am','force-stop','za.co.tebza.smartfixture')
+ sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez',flag,'true')
+ time.sleep(2);exact();overlay();return live_text_ready()
+def selected_pixels(w,h):
+ pic=screen(); im=pic.crop((int(.05*w),int(.34*h),int(.95*w),int(.72*h)));pts=[]
+ for y in range(im.height):
+  for x in range(im.width):
+   r,g,b=im.getpixel((x,y))
+   if 170<r<220 and g>225 and b>215:pts.append((x+int(.05*w),y+int(.34*h)))
+ return pic,pts
+def one_word(w,h,allowed=35):
+ deadline=time.monotonic()+allowed;pts=[]
+ while time.monotonic()<deadline:
+  pic,pts=selected_pixels(w,h)
+  if len(pts)>100:break
+  time.sleep(.5)
+ assert len(pts)>100,'No precise selected word visible'
+ left,right=min(x for x,y in pts),max(x for x,y in pts);top,bottom=min(y for x,y in pts),max(y for x,y in pts)
+ assert right-left<w*.57 and bottom-top<h*.13,('Whole paragraph painted for one word',left,right,top,bottom)
+ return pic,(left,top,right,bottom)
+for fixture in ['coarse','web']:
+ w,h,d=start_text_fixture(fixture);rawtap(.29*w,.48*h)
+ pic,box=one_word(w,h,45);pic.save('runtime/'+fixture+'-word.png')
+ rawtap(w/2-54*d,114*d);clip_check('TEBZA',w,h)
+ print(fixture.upper()+' PRECISE WORD HIGHLIGHT AND EXACT CLIPBOARD PASS',flush=True)
+# Narrow a word to a letter by dragging its measured visible end handle.
+w,h,d=start_text_fixture('coarse');rawtap(.29*w,.48*h);pic,(l,t,r,b)=one_word(w,h,45)
+# At the right handle, choose a point on the first symbol.
+sh('input','swipe',str(round(r)),str(round(b+5*d)),str(round(l+(r-l)*.10)),str(round((t+b)/2)),'700')
+time.sleep(.5);pic,box=one_word(w,h,8);pic.save('runtime/coarse-letter.png')
+assert box[2]-box[0]<(r-l)*.5,'Handle did not narrow highlighted word to a letter'
+rawtap(w/2-54*d,114*d);clip_check('T',w,h)
+print('COARSE PROVIDER LIVE OCR LETTER HANDLE AND EXACT CLIPBOARD PASS',flush=True)
 # An app that draws text on Canvas exposes no native characters; only the
 # explicit labelled OCR region operation may recognize it.
 time.sleep(2);sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','canvas','true');time.sleep(1);exact();overlay()
