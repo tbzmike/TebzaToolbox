@@ -200,22 +200,23 @@ final class WaMediaStore {
         // A successful provider return is not sufficient if the source is still visible.
         if(findChild(e.account.tree,e.parent,e.name)!=null)throw new IOException("Provider still reports source filename exists");
     }
+    private static final class RetainedBackup extends IOException {final long bytes;final boolean removed;RetainedBackup(Exception cause,long bytes,boolean removed){super(error(cause),cause);this.bytes=bytes;this.removed=removed;}}
     private Hold quarantine(Entry e,AtomicBoolean cancel,Progress progress)throws Exception{
         requireDelete(e);check(cancel);
         if(!trash.isDirectory()&&!trash.mkdirs())throw new IOException("Private trash unavailable");
         if(e.size>=0&&e.size>trash.getUsableSpace())throw new IOException("Not enough space for reversible backup");
         File folder=new File(trash,UUID.randomUUID().toString());
         if(!folder.mkdir())throw new IOException("Unable to reserve trash slot");
-        File payload=new File(folder,"content");boolean recorded=false;
+        File payload=new File(folder,"content");boolean recorded=false,sourceRemoved=false;Digest backup=null;
         try{
             progress.text("Backing up and verifying "+e.name);
             Digest d;
             try(FileOutputStream out=new FileOutputStream(payload)){d=sourceCopy(e,out,cancel);out.getFD().sync();}
             if(!d.same(digest(payload,cancel)))throw new IOException("Private backup verification failed");
-            Hold h=new Hold(folder,e,d,false);journal(h);recorded=true;
-            removeSource(e,d,cancel);
+            Hold h=new Hold(folder,e,d,false);journal(h);backup=d;recorded=true;
+            removeSource(e,d,cancel);sourceRemoved=true;
             Hold removed=new Hold(folder,e,d,true);journal(removed);return removed;
-        }catch(Exception e1){if(!recorded){payload.delete();new File(folder,"record.json").delete();folder.delete();}throw e1;}
+        }catch(Exception e1){if(!recorded){payload.delete();new File(folder,"record.json").delete();folder.delete();}else throw new RetainedBackup(e1,backup.size,sourceRemoved);throw e1;}
     }
     Report clean(List<Entry> entries,AtomicBoolean cancel,Progress progress){
         Report r=new Report("Reversible WhatsApp cleanup",entries.size());int done=0;
@@ -223,7 +224,7 @@ final class WaMediaStore {
             if(cancel.get()||done>=MAX_MUTATION){r.skip(e.name+": canceled or operation limit");continue;}done++;
             if(pinned(e)){r.skip(e.location()+": protected");continue;}
             try{Hold h=quarantine(e,cancel,progress);r.removed=WaMediaPolicy.plus(r.removed,h.digest.size);r.held=WaMediaPolicy.plus(r.held,h.digest.size);r.good(e.location());}
-            catch(Exception x){r.fail(e.location()+": "+error(x)+"; if a verified backup exists it is retained in Trash.");}
+            catch(Exception x){if(x instanceof RetainedBackup){RetainedBackup h=(RetainedBackup)x;r.held=WaMediaPolicy.plus(r.held,h.bytes);if(h.removed)r.removed=WaMediaPolicy.plus(r.removed,h.bytes);r.fail(e.location()+": "+error(x)+"; verified backup retained in Trash");}else r.fail(e.location()+": "+error(x));}
         }return r;
     }
     private static boolean sameRoot(Uri tree,Uri u){
@@ -305,7 +306,7 @@ final class WaMediaStore {
                 live(e,false);target=null;r.held=WaMediaPolicy.plus(r.held,source.size);
                 if(move){Hold h=quarantine(e,cancel,progress);r.removed=WaMediaPolicy.plus(r.removed,h.digest.size);r.held=WaMediaPolicy.plus(r.held,h.digest.size);}
                 r.good(e.location());
-            }catch(Exception x){discardNew(target);r.fail(e.location()+": "+error(x)+"; any verified safety copy is retained");}
+            }catch(Exception x){discardNew(target);if(x instanceof RetainedBackup){RetainedBackup h=(RetainedBackup)x;r.held=WaMediaPolicy.plus(r.held,h.bytes);if(h.removed)r.removed=WaMediaPolicy.plus(r.removed,h.bytes);}r.fail(e.location()+": "+error(x)+"; any verified safety copy is retained");}
         }return r;
     }
     Report zip(List<Entry> entries,Uri dest,AtomicBoolean cancel,Progress progress){

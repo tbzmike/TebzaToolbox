@@ -28,6 +28,7 @@ public final class WhatsAppCleanerActivity extends Activity {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LinkedHashSet<String> selection=new LinkedHashSet<>();
     private final ArrayList<WaMediaStore.Entry> visible=new ArrayList<>();
+    private final Map<String,WaMediaStore.Entry> visibleByKey=new HashMap<>();
     private List<WaMediaStore.Entry> all=Collections.emptyList(),dirs=Collections.emptyList();
     private Set<String> pins=Collections.emptySet();
     private int bg,surface,text,sub,accent,onAccent;
@@ -48,6 +49,7 @@ public final class WhatsAppCleanerActivity extends Activity {
     private WaMediaPreview preview;
     private final Set<Integer> dragVisited=new HashSet<>();
     private boolean dragSelect;
+    private float dragX,dragY;
     static boolean isRoute(Intent i){if(i==null)return false;Uri d=i.getData();return d!=null&&"tebzatools".equals(d.getScheme())&&"open".equals(d.getHost())&&("/"+ID).equals(d.getPath());}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -135,7 +137,7 @@ public final class WhatsAppCleanerActivity extends Activity {
     static boolean audio(WaMediaStore.Entry e){String n=e.name.toLowerCase(Locale.ROOT);return e.mime.startsWith("audio/")||n.endsWith(".opus")||n.endsWith(".ogg")||n.endsWith(".m4a")||n.endsWith(".aac");}
     private boolean type(WaMediaStore.Entry e,String f,Set<String> protectedSet){switch(f){case "Photos":return image(e);case "Videos":return video(e);case "Voice notes & audio":return audio(e);case "Documents & other":return !image(e)&&!video(e)&&!audio(e);case "Protected only":return protectedSet.contains(e.key());default:return true;}}
     private void filter(){
-        visible.clear();tiles.notifyDataSetChanged();refreshSelection();
+        visible.clear();visibleByKey.clear();tiles.notifyDataSetChanged();refreshSelection();
         final long token=++filterRevision;final List<WaMediaStore.Entry> data=all;final String account=accountFilter,kind=typeFilter,q=search.getText().toString().trim().toLowerCase(Locale.ROOT);final Set<String> protectedSet=new HashSet<>(pins);
         if(pendingFilter!=null)pendingFilter.cancel(true);
         pendingFilter=filterWorker.schedule(()->{
@@ -143,7 +145,7 @@ public final class WhatsAppCleanerActivity extends Activity {
             for(WaMediaStore.Entry e:data){if(Thread.currentThread().isInterrupted()||token!=filterRevision)return;if((account.isEmpty()||account.equals(e.account.tree.toString()))&&type(e,kind,protectedSet)&&
                     (q.isEmpty()||e.name.toLowerCase(Locale.ROOT).contains(q)||e.relative().toLowerCase(Locale.ROOT).contains(q)))filtered.add(e);}
             filtered.sort((a,b)->{int by=Long.compare(b.modified,a.modified);return by!=0?by:a.name.compareToIgnoreCase(b.name);});
-            main.post(()->{if(closing||token!=filterRevision)return;visible.clear();visible.addAll(filtered);empty.setText(all.isEmpty()?"No scanned media. Add account or scan again.":"No files match this filter.");scanCount.setText(visible.size()+" visible · "+all.size()+" scanned · "+kind);refreshSelection();});
+            main.post(()->{if(closing||token!=filterRevision)return;visible.clear();visible.addAll(filtered);visibleByKey.clear();for(WaMediaStore.Entry e:filtered)visibleByKey.put(e.key(),e);tiles.notifyDataSetChanged();empty.setText(all.isEmpty()?"No scanned media. Add account or scan again.":"No files match this filter.");scanCount.setText(visible.size()+" visible · "+all.size()+" scanned · "+kind);refreshSelection();});
         },120,TimeUnit.MILLISECONDS);
     }
     private interface Job<T>{T run(AtomicBoolean c,WaMediaStore.Progress p)throws Exception;}
@@ -169,17 +171,18 @@ public final class WhatsAppCleanerActivity extends Activity {
     private boolean dragTouch(MotionEvent event){
         if(!dragMode||busy)return false;
         switch(event.getActionMasked()){
-            case MotionEvent.ACTION_DOWN:dragVisited.clear();int p=grid.pointToPosition((int)event.getX(),(int)event.getY());dragSelect=p<0||p>=visible.size()||!selection.contains(visible.get(p).key());dragAt(event.getX(),event.getY());return true;
-            case MotionEvent.ACTION_MOVE:for(int h=0;h<event.getHistorySize();h++)dragAt(event.getHistoricalX(h),event.getHistoricalY(h));dragAt(event.getX(),event.getY());return true;
+            case MotionEvent.ACTION_DOWN:dragVisited.clear();int p=grid.pointToPosition((int)event.getX(),(int)event.getY());dragSelect=p<0||p>=visible.size()||!selection.contains(visible.get(p).key());dragX=event.getX();dragY=event.getY();dragAt(dragX,dragY);return true;
+            case MotionEvent.ACTION_MOVE:for(int h=0;h<event.getHistorySize();h++)dragLine(event.getHistoricalX(h),event.getHistoricalY(h));dragLine(event.getX(),event.getY());return true;
             case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:dragVisited.clear();return true;
             default:return true;
         }
     }
+    private void dragLine(float x,float y){float dx=x-dragX,dy=y-dragY;int steps=Math.max(1,(int)Math.ceil(Math.hypot(dx,dy)/dp(12)));for(int i=1;i<=steps;i++)dragAt(dragX+dx*i/steps,dragY+dy*i/steps);dragX=x;dragY=y;}
     private void dragAt(float x,float y){int p=grid.pointToPosition((int)x,(int)y);if(p<0||p>=visible.size()||!dragVisited.add(p))return;WaMediaStore.Entry e=visible.get(p);if(pins.contains(e.key()))return;if(dragSelect&&selection.size()<WaMediaStore.MAX_MUTATION)selection.add(e.key());else if(!dragSelect)selection.remove(e.key());refreshSelection();}
     private void refreshSelection(){
-        long bytes=0;int unknown=0;for(WaMediaStore.Entry e:visible)if(selection.contains(e.key())){if(e.size<0)unknown++;else bytes=WaMediaPolicy.plus(bytes,e.size);}
+        long bytes=0;int unknown=0;for(String key:selection){WaMediaStore.Entry e=visibleByKey.get(key);if(e!=null){if(e.size<0)unknown++;else bytes=WaMediaPolicy.plus(bytes,e.size);}}
         selectedLabel.setText(selection.size()+" selected · "+WaMediaStore.bytes(bytes)+(unknown>0?" + "+unknown+" unknown":""));
-        actions.setAlpha(selection.isEmpty()?.55f:1f);tiles.notifyDataSetChanged();
+        actions.setAlpha(selection.isEmpty()?.55f:1f);for(int i=0;i<grid.getChildCount();i++)if(grid.getChildAt(i) instanceof Tile)((Tile)grid.getChildAt(i)).updateSelection();
     }
     private List<WaMediaStore.Entry> selected(){List<WaMediaStore.Entry> x=new ArrayList<>();for(WaMediaStore.Entry e:visible)if(selection.contains(e.key())&&!pins.contains(e.key()))x.add(e);return x;}
     private void smart(){
@@ -319,12 +322,17 @@ public final class WhatsAppCleanerActivity extends Activity {
             setOnLongClickListener(v->{if(entry!=null)toggle(entry);return true;});
         }
         void bind(WaMediaStore.Entry e){
-            entry=e;boolean pin=pins.contains(e.key()),chosen=selection.contains(e.key());setBackground(shape(chosen?0xffc9efdb:surface,chosen?accent:0,13));
-            name.setTextColor(chosen?0xff123724:text);meta.setTextColor(chosen?0xff315d43:sub);
+            entry=e;updateSelection();
             name.setText(e.name);meta.setText(WaMediaStore.bytes(e.size)+" · "+e.account.label+(WaMediaPolicy.sent(e.account.root,e.id)?" · Sent":""));
+            bindImage(e);
+        }
+        void updateSelection(){WaMediaStore.Entry e=entry;if(e==null)return;boolean pin=pins.contains(e.key()),chosen=selection.contains(e.key());setBackground(shape(chosen?0xffc9efdb:surface,chosen?accent:0,13));
+            name.setTextColor(chosen?0xff123724:text);meta.setTextColor(chosen?0xff315d43:sub);
             mark.setText(pin?"🔒":chosen?"✓":"□");mark.setBackground(shape(pin?sub:chosen?accent:0xff3c5b4a,0,10));
             mark.setContentDescription((pin?"Protected ":chosen?"Deselect ":"Select ")+e.name);
             setContentDescription(e.name+" · "+WaMediaStore.bytes(e.size)+(pin?" · protected":""));
+        }
+        void bindImage(WaMediaStore.Entry e){
             imageKey=e.key()+"|"+e.modified+"|"+e.size;
             art.setImageDrawable(null);glyph.setVisibility(View.VISIBLE);glyph.setText(image(e)?"▧":video(e)?"▶":audio(e)?"♫":"▤");
             if(image(e)||video(e)){

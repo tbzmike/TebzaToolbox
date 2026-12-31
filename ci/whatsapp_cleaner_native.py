@@ -35,7 +35,7 @@ def launch():
  sh('am','start','-W','-a','android.intent.action.VIEW','-d','tebzatools://open/whatsapp_storage_cleaner','-n',PKG+'/.WhatsAppCleanerActivity')
  wait('WhatsApp storage cleaner')
 def has(path):return sh('test','-f',repr(path),';','echo','$?',check=False).strip().splitlines()[-1]=='0'
-def cat(path):return adb('shell','cat',repr(path)).replace(b'\r\n',b'\n')
+def cat(path):return adb('exec-out','cat',repr(path))
 def shell(cmd):return sh(cmd)
 def assert_exists(path):assert shell('test -f '+repr(path)+' && echo yes').strip()=='yes',path
 def assert_missing(path):assert shell('test ! -e '+repr(path)+' && echo yes').strip()=='yes',path
@@ -52,7 +52,7 @@ def add_account(business=False):
  wait('Use this folder',30,True)
  wait('WhatsApp Documents',20)
  tap('Use this folder',contains=True)
- wait('Allow',20,True);tap('Allow',contains=True)
+ wait('ALLOW',20);tap('ALLOW')
  wait('Folder granted. Tap Scan media.',30)
 def scan():
  tap('Scan media');wait('Scan complete.',60,True)
@@ -68,7 +68,7 @@ def clean_confirm(cancel=False):
  tap('Back up and clean');wait('Cleanup report',90)
 def close_report():tap('Close')
 def safety_picker():
- wait('Use this folder',30,True);tap('WaCleanerSafe',30);tap('Use this folder',30,True);tap('Allow',30,True)
+ wait('Use this folder',30,True);tap('WaCleanerSafe',30);tap('Use this folder',30,True);tap('ALLOW',30)
  wait('Destination:',30,True);tap('Confirm')
  wait('Cleanup report',100)
 def fixture():
@@ -104,7 +104,7 @@ def fixture():
 def main():
  root,same=fixture();launch()
  # Cancellation must not scan or acquire grant.
- tap('Add account');tap('WhatsApp · Android/media/com.whatsapp/WhatsApp/Media');sh('input','keyevent','4');wait('WhatsApp storage cleaner')
+ tap('Add account');tap('WhatsApp · Android/media/com.whatsapp/WhatsApp/Media');wait('Use this folder',30,True);sh('input','keyevent','4');wait('WhatsApp storage cleaner')
  add_account();add_account(True);scan()
  wait('2 granted media folders',20,True)
  if phase in ('scope','clean'):

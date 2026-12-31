@@ -36,7 +36,7 @@ final class WaMediaPreview {
     private final int bg=0xff0f1c16,fg=0xfff2fff7,green=0xff8de7b0;
     private Runnable ticker;
     WaMediaPreview(WhatsAppCleanerActivity host,List<WaMediaStore.Entry> items,int current,boolean review){
-        this.host=host;this.entries=Collections.unmodifiableList(new ArrayList<>(items));index=Math.max(0,Math.min(current,items.size()-1));this.review=review;
+        this.host=host;this.entries=new ArrayList<>(items);index=Math.max(0,Math.min(current,items.size()-1));this.review=review;
     }
     private int dp(float x){return host.dp(x);}
     private TextView txt(String s,int size,int color,boolean bold){return host.label(s,size,color,bold);}
@@ -55,14 +55,15 @@ final class WaMediaPreview {
         View.OnTouchListener swipe=new View.OnTouchListener(){float startX,startY;public boolean onTouch(View v,MotionEvent e){if(!review)return false;if(e.getAction()==MotionEvent.ACTION_DOWN){startX=e.getX();startY=e.getY();return true;}if(e.getAction()==MotionEvent.ACTION_UP){float x=e.getX()-startX,y=e.getY()-startY;if(Math.abs(x)>dp(48)&&Math.abs(x)>Math.abs(y)*1.5f)step(x<0?1:-1);return true;}return true;}};
         fileTitle.setOnTouchListener(swipe);number.setOnTouchListener(swipe);body.addView(header);
         media=host.column();media.setGravity(Gravity.CENTER);body.addView(media,new LinearLayout.LayoutParams(-1,0,1));
-        buttons=host.row();pin=control("Protect",()->{host.previewProtect(current());updateToggles();});
-        choose=control("Select",()->{host.previewToggle(current());updateToggles();});
+        buttons=host.row();pin=control("Protect",()->{host.previewProtect(current());selectionChanged();});
+        choose=control("Select",()->{host.previewToggle(current());selectionChanged();});
         weight(buttons,pin);weight(buttons,choose);weight(buttons,control("Open with…",this::external));body.addView(buttons);
         if(review){LinearLayout paging=host.row();weight(paging,control("‹ Previous",()->step(-1)));weight(paging,control("Next ›",()->step(1)));body.addView(paging);TextView hint=txt("Review only your selected files · swipe the title or use Previous / Next",12,green,false);hint.setGravity(Gravity.CENTER);body.addView(hint);}
         dialog.setContentView(body);dialog.setOnDismissListener(d->shutdown());dialog.show();dialog.getWindow().setLayout(-1,-1);showItem();
     }
     private WaMediaStore.Entry current(){return entries.get(index);}
     private void step(int direction){int next=index+direction;if(next>=0&&next<entries.size()){index=next;showItem();}}
+    private void selectionChanged(){if(review&&!host.isSelected(current())){entries.remove(index);if(entries.isEmpty()){dismiss();return;}index=Math.min(index,entries.size()-1);showItem();}else updateToggles();}
     private void updateToggles(){WaMediaStore.Entry e=current();pin.setText(host.isPinned(e)?"🔒 Protected · unpin":"Protect · never delete");choose.setText(host.isSelected(e)?"✓ Selected · untick":"Select");}
     private void showItem(){
         clearMedia();page=0;WaMediaStore.Entry e=current();
@@ -105,12 +106,15 @@ final class WaMediaPreview {
     private void video(WaMediaStore.Entry e,long tag){
         media.removeAllViews();VideoView view=new VideoView(host);video=view;view.setContentDescription("Video preview");
         media.addView(view,new LinearLayout.LayoutParams(-1,0,1));TextView state=txt("Preparing video…",14,green,false);state.setGravity(Gravity.CENTER);media.addView(state);
-        LinearLayout controls=host.row();TextView play=control("Play",()->{if(view.isPlaying()){view.pause();state.setText("Paused");}else{view.start();state.setText("Playing video");}});weight(controls,play);weight(controls,control("Restart",()->{view.seekTo(0);view.start();state.setText("Playing video");}));media.addView(controls);
+        LinearLayout controls=host.row();TextView play=control("Play",()->{if(view.isPlaying()){view.pause();state.setText("Paused");}else{view.start();videoTicker(view,state,tag);}});weight(controls,play);weight(controls,control("Restart",()->{view.seekTo(0);view.start();videoTicker(view,state,tag);}));media.addView(controls);
+        play.setEnabled(false);
         MediaController controller=new MediaController(host);controller.setAnchorView(view);view.setMediaController(controller);
         view.setOnPreparedListener(p->{if(valid(tag)){state.setText("Video ready · "+duration(p.getDuration()));play.setEnabled(true);}});
+        view.setOnCompletionListener(p->{if(valid(tag))state.setText("Video finished");});
         view.setOnErrorListener((p,w,x)->{if(valid(tag))unavailable("Android cannot play this video codec. Use Open with if you have a compatible player.");return true;});
         view.setVideoURI(e.uri());view.requestFocus();
     }
+    private void videoTicker(VideoView view,TextView state,long tag){if(ticker!=null)main.removeCallbacks(ticker);ticker=new Runnable(){public void run(){if(!valid(tag)||video!=view)return;try{if(view.isPlaying()){state.setText("Playing video · "+duration(view.getCurrentPosition())+" / "+duration(view.getDuration()));main.postDelayed(this,250);}else state.setText("Paused");}catch(RuntimeException ignored){}}};main.postDelayed(ticker,250);}
     private String duration(long ms){long sec=Math.max(0,ms/1000);return String.format(Locale.ROOT,"%d:%02d",sec/60,sec%60);}
     private void audio(WaMediaStore.Entry e,long tag){
         media.removeAllViews();TextView icon=txt("♫",60,green,true);icon.setGravity(Gravity.CENTER);media.addView(icon,new LinearLayout.LayoutParams(-1,0,1));
