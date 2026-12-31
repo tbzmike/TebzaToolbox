@@ -3,7 +3,7 @@ import os,xml.etree.ElementTree as ET
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=ET.parse('AndroidManifest.xml').getroot(); a='{http://schemas.android.com/apk/res/android}'
-assert root.get(a+'versionName')=='0.2.14' and root.get(a+'versionCode')=='16'
+assert root.get(a+'versionName')=='0.2.17' and root.get(a+'versionCode')=='19'
 perms={e.get(a+'name') for e in root.findall('uses-permission')}
 assert {'android.permission.RECEIVE_BOOT_COMPLETED','android.permission.POST_NOTIFICATIONS','android.permission.ACCESS_NETWORK_STATE','android.permission.INTERNET'}<=perms
 app=root.find('application');service=next(x for x in app.findall('service') if x.get(a+'name')=='.UpdateWatch')

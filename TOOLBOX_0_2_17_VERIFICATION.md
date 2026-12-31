@@ -1,0 +1,25 @@
+# Tebza Toolbox 0.2.17 — live Smart Select / Select Text
+
+## Exact Android production candidate
+
+- Package `za.co.tebza.toolbox`; versionName 0.2.17; versionCode 19; minSdk 26, targetSdk 35.
+- Exact production source build commit `ad8f11f6ccea282c53b2b31b2fa6fd66868a483e`; [build and real Android verification](https://github.com/tbzmike/TebzaToolbox/actions/runs/52999034030).
+- Unsigned aligned payload SHA-256: `80e33990695e6a200fade748d51c136eeac5ef416daed538541eb6790e7845a9`.
+- Original-signed APK SHA-256: `76997288a229d63393dc705120ea5bb92202bfa1d79c663434243ab6811b1e83`, 5,779,032 bytes. Original release signer SHA-256: `6a9bec83942793f1d1bd55aac82042e6f76944f44003807d6eacb5f5da200a57`; APK Signature Schemes v2/v3 valid. All 236 non-signature ZIP entries exactly match the CI-tested unsigned and disposable-signer payloads. The release source never includes the private signer.
+- The published 0.2.14 same-certificate *test* upgrade was exercised with a disposable certificate; the production release signer is independently verified unchanged. The physical phone upgrade itself is not claimed.
+
+## Actual runtime results (no mock screenshot)
+
+- Android 16 complete native suite passed on exact payload: original live app remained resumed and animated before selection, rectangle opaque PNG, oval/freehand transparent PNG masks, actual image clipboard and native share, actual native word highlight on the original visible app, exact clipboard subset `TEBZA`, dragged handle extended exact native clipboard subset `TEBZA TEST`, direct text Share chooser, unrelated source visual changes did not destroy handles, actual source text changed and stale Copy refused while prior clipboard remained unchanged, inaccessible synthetic Canvas explicitly selected OCR, screen-off closure and intentional authorization revocation. Default own secure overlay allowed ordinary image/text selection while protecting its own screenshots.
+- Android 14 AND Android 16 complete native suites passed on the exact unchanged payload in [native readiness retest](https://github.com/tbzmike/TebzaToolbox/actions/runs/53000422137), including all of the image/text/handle/stale-copy/default-protection checks above, original source live animation, actual native direct text Share chooser, explicit Canvas OCR, screen-off/revoke, and five existing utility regression suites. The earlier fixture tapped before the Text mode was ready; no production change was needed for the readiness retest.
+- Android 14 and 16 protected synthetic source refused both image and live text actions for both own-result screenshot-toggle states. Android 11 and 16 Android screen-sharing route selects a live region before system consent; actual positive selected original source pixels, consent denial, protected blank rejection, and projection stopped before showing selected crop passed.
+- Build/host tests confirm all 189 utility routes/shortcut identifiers/icons, actual updater bridge, original offline calculation regressions and selection geometry.
+- Android 14 and 16 actual native legacy suites passed updater discovery/resume/verified installation controls, camera scanner/horizontal sensor/camera flow, File Transfer URI/sharesheet validation/browser stream, all 31 Everyday routes/55 modes and state retention, PDF/Daily persistence.
+- The app's actual first-time Accessibility grant is explicit Android Settings consent. Live native character bounds are limited to apps that expose supported accessibility metadata on Android 14+; otherwise the tool offers labelled offline OCR for a user-selected region. Protected/DRM windows and password/sensitive fields are not bypassed. No continuous background screen capture, event-content reading, OCR before selection, or retained full-screen preview.
+
+## Integration and physical limits
+
+- Exact EdgeSwitch 1.0.116 + this same Toolbox payload passed actual persistent lifecycle on Android 14 and 16: [normal shell (no competing test UI automation during live selection)](https://github.com/tbzmike/edgeswitch/actions/runs/52999540756). Cold package freeze and selected service revocation; unrelated Calculator thaw without accessibility restore; exact Search shortcut native service restoration and original live rectangle PNG; actual screen-off alarm and timer (about 106 seconds), genuine package freeze/service revocation; exact frozen Recents route restored native authorization, live original app, and selected oval PNG. [Direct actual native word highlight and exact clipboard](https://github.com/tbzmike/edgeswitch/actions/runs/52999302487) passed both APIs. Requires voluntarily configured exact scoped rule and prior native service authorization. Physical OEM confirmation remains outstanding.
+- Synthetic Android emulators do not establish physical Redmi/PixelOS, Honor/MagicOS or Samsung behavior. Android OS permission restrictions and OEM background limits apply. Native Quick Share/Bluetooth transport delivery still requires physical testing.
+
+0.2.15 and 0.2.16 were unshipped intermediate verification builds.

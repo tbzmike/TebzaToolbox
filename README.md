@@ -117,3 +117,23 @@ Android regression guard: all local HTML script/style filenames now conform to t
 - EdgeSwitch exact-rule integration (when its corresponding release is installed and configured): once you have authorized the Toolbox Smart Select service in Android, select that service in Accessibility Keep Alive, enable **Revoke when actually frozen** and **Restore only through matching exact rules**, then add an **Enable accessibility** action scoped to publisher shortcut ID `select_text_on_screen`. The matching shortcut may restore the prior authorization after thaw; other Toolbox shortcuts must not restore it. Do not select a permanent freezer exception. The Android service label is **Toolbox Smart Select (optional)**. If the service is intentionally disabled, reauthorize in Android rather than overriding that decision.
 
 - **Result screenshot protection:** Smart Select protects its own preview and text-result windows by default. Toggle **Allow screenshots of results** to opt in to screenshots of Smart Select itself. This setting persists; it never clears Android screen protection of any other app. Secure or DRM-protected source windows remain unavailable/blank even with the toggle on.
+
+
+### Tebza Toolbox 0.2.15 — Smart Select reconnection
+- Bounded, user-initiated window discovery after service reconnection: wait up to 3 seconds for a stable visible source, briefly request window inventory changes without reading event contents, clear only the local accessibility window cache when supported, confirm window ID, package and bounds before and after one screenshot, and stop after 5.5 seconds. No background screen monitoring or automatic regrant.
+- No changes to the 189 utility routes, offline OCR, image cropping, capture authorization, user-owned result protection settings or secure app restrictions.
+- EdgeSwitch must use the corrected independent launch gateway to retain the original visible source task.
+
+
+### Tebza Toolbox 0.2.16 — Live Smart Select
+- No full-screen screenshot preview before selection. A temporary transparent Accessibility overlay leaves the original application visible and running. Compact floating controls let you draw and adjust a rectangle, oval or arbitrary closed freehand lasso.
+- Capture Image takes one authorized screenshot only after the user confirms, retaining only the chosen region. PNG pixels outside an oval/lasso are transparent. Copy, share or save the selected region.
+- Select Text on Android 14+ uses the actual visible accessibility text and character bounds where provided by the app, after the original window passes Android capture protection. If the source does not expose precise text, or on older Android, the selected region can be read with offline English OCR instead; it is explicitly marked as fallback. Password and sensitive fields are excluded; protected apps are not bypassed.
+- The overlay closes on source-window changes, screen-off, timeout, revocation, cancellation or normal freezing. No persistent monitoring or screen storage. Explicit Android screen-sharing fallback now draws the region before requesting platform consent.
+- Result screenshot protection is still opt-in per prior preference; own protection does not override another app. The 189 searchable utility routes and updater remain unchanged.
+
+
+### Tebza Toolbox 0.2.17 — Direct live text selection
+- Tap Text on the live overlay to select actual accessible characters and words on the original visible screen. Tap a word, drag the two selection handles to extend or shorten the highlight, and Copy or Share directly from the overlay. No OCR or extraction-result dialog for native text. Whole visible text blocks are marked as such where the app exposes no character locations.
+- Native text mode is Android 14+ and requires an Android protected-window eligibility check; the temporary check frame is discarded without a preview or storage. Password/sensitive nodes and protected source windows are excluded. Ordinary changes in unrelated visible regions do not discard handles. If the original window changes, the selector closes; if text in the same window may have changed, explicit Copy/Share revalidates the selected characters and their bounds under Android capture protection and refuses stale selections.
+- When native text is unavailable, the separate region/OCR option stays explicitly labelled. Image rectangle, oval and arbitrary lasso, transparent PNG masks, own result protection, screen-off cancel and explicit projection fallback from 0.2.16 are retained. 0.2.15 and 0.2.16 were verification-only intermediate candidates, not public releases.
