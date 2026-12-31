@@ -105,15 +105,32 @@ assert seen=={'red','purple'},'Live native source did not show both animation ph
 print('LIVE SOURCE RESUMED / PIXELS CHANGED / NO CAPTURE BEFORE SELECTION PASS',flush=True)
 # The source is visible under our overlay, and user draws then confirms.
 shape('rect');region('rect');find('Captured selected region only');r=saved_png();assert r.width>20 and r.height>20 and r.getpixel((2,2))[3]==255,r.size
-print('RECT selected PNG, opaque corners:',r.size,flush=True);click('Close',True)
+r.save('runtime/rect-selected.png')
+# Confirm default-style own result protection is effective when re-enabled.
+click('Allow screenshots of Smart Select results only');assert find('Allow screenshots of Smart Select results only').get('checked')=='false'
+raw=adb('exec-out','screencap','-p',check=False)
+if raw.startswith(b'\x89PNG'):
+ protected=Image.open(io.BytesIO(raw)).convert('RGB')
+ assert sum(1 for rr,gg,bb in protected.getdata() if abs(rr-22)<=8 and abs(gg-161)<=8 and abs(bb-104)<=8)<100,'Own protected result disclosed synthetic source pixels'
+click('Allow screenshots of Smart Select results only');assert find('Allow screenshots of Smart Select results only').get('checked')=='true'
+print('RECT selected PNG, opaque corners + own result protection:',r.size,flush=True);click('Close',True)
 time.sleep(2);source();exact();overlay();shape('oval');region('oval');find('Captured selected region only');o=saved_png()
 assert o.getpixel((0,0))[3]==0 and o.getpixel((o.width//2,o.height//2))[3]>240,o.size
-print('OVAL selected PNG, transparent corners:',o.size,flush=True);click('Close',True)
+o.save('runtime/oval-selected.png');print('OVAL selected PNG, transparent corners:',o.size,flush=True);click('Close',True)
 time.sleep(2);source();exact();overlay();shape('lasso');region('lasso');find('Captured selected region only');l=saved_png()
 assert l.getpixel((0,0))[3]==0 and l.getpixel((l.width//2,l.height//2))[3]>240,l.size
+l.save('runtime/lasso-selected.png')
+# An actual triangle must preserve lower side pixels that the upper
+# outside region does not. This distinguishes arbitrary lasso from oval.
+assert l.getpixel((int(l.width*.13),int(l.height*.13)))[3]<10 and l.getpixel((int(l.width*.5),int(l.height*.75)))[3]>240,"Lasso mask did not preserve drawn arbitrary shape"
 print('LASSO selected PNG arbitrary region with transparent outside:',l.size,flush=True)
-click('Copy image',True);find('Image copied');time.sleep(6);click('Share image',True)
-assert re.search(r'(ChooserActivity|ResolverActivity)',sh('dumpsys','activity','activities'),re.I)
+click('Copy image',True);find('Image copied');time.sleep(8);click('Share image',True)
+end=time.monotonic()+25
+while time.monotonic()<end:
+ if re.search(r'(ChooserActivity|ResolverActivity)',sh('dumpsys','activity','activities'),re.I):break
+ time.sleep(.4)
+else:raise AssertionError('Native image share chooser never opened: '+ET.tostring(tree(),encoding='unicode')[:3000])
+print('IMAGE COPY AND NATIVE SHARE CHOOSER PASS',flush=True)
 sh('input','keyevent','4');find('Captured selected region only');click('Close',True)
 time.sleep(2);source();exact();overlay();shape('rect');region('rect',True)
 find('Text selected from the live app');find('TEBZA TEST');click('Copy text',True);find('Selected live text copied');print('ACTUAL EXPOSED TEXT COPY PASS',flush=True)
