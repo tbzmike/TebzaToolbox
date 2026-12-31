@@ -16,7 +16,7 @@ final class LiveTextIndex {
  boolean hasWords(){for(Unit u:units)if(!u.whole)return true;return false;}
  int near(float x,float y,float maxDistance){
   int best=-1;float dist=maxDistance*maxDistance;
-  for(int i=0;i<units.size();i++){Unit u=units.get(i);RectF r=u.bounds;
+  for(int i=0;i<units.size();i++){Unit u=units.get(i);RectF r=u.bounds;if(r.isEmpty())continue;
    float dx=Math.max(0,Math.max(r.left-x,x-r.right)),dy=Math.max(0,Math.max(r.top-y,y-r.bottom));
    float d=dx*dx+dy*dy;if(d<dist||best<0&&d==dist){dist=d;best=i;}
   }return best;
@@ -34,7 +34,7 @@ final class LiveTextIndex {
  void range(int fixed,int chosen){if(fixed>=0&&chosen>=0&&fixed<units.size()&&chosen<units.size()){start=Math.min(fixed,chosen);end=Math.max(fixed,chosen);}}
  RectF startRect(){return hasSelection()?units.get(start).bounds:null;}
  RectF endRect(){return hasSelection()?units.get(end).bounds:null;}
- RectF selectionBounds(){RectF box=new RectF();if(hasSelection())for(int i=start;i<=end;i++)box.union(units.get(i).bounds);return box;}
+ RectF selectionBounds(){RectF box=new RectF();if(hasSelection())for(int i=start;i<=end;i++)if(!units.get(i).bounds.isEmpty())box.union(units.get(i).bounds);return box;}
  String selected(){
   if(!hasSelection())return "";
   StringBuilder out=new StringBuilder();int prior=-1;

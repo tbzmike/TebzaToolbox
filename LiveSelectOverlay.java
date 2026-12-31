@@ -13,6 +13,7 @@ final class LiveSelectOverlay {
  interface Action { void selected(SmartSelectShape shape,boolean text); void dismissed();
   default void requestLiveText(TextReady callback){callback.ready(null,"Live text unavailable. Draw a region and use offline OCR.");}
   default void endLiveText(){}
+  default boolean validLiveText(){return false;}
  }
  final Context service; final WindowManager manager; final Action action;
  final FrameLayout root; final Draw canvas; final LinearLayout toolbar, shapes, commands;
@@ -27,7 +28,7 @@ final class LiveSelectOverlay {
   canvas=new Draw(s);root.addView(canvas,new FrameLayout.LayoutParams(-1,-1));
   toolbar=new LinearLayout(s);toolbar.setOrientation(1);toolbar.setPadding(dp(6),dp(4),dp(6),dp(4));
   GradientDrawable bg=new GradientDrawable();bg.setColor(0xee172531);bg.setCornerRadius(dp(22));bg.setStroke(dp(1),0xff5ae3d2);toolbar.setBackground(bg);toolbar.setElevation(dp(6));
-  hint=new TextView(s);hint.setGravity(Gravity.CENTER);hint.setTextSize(11);hint.setTextColor(0xffdcfff9);hint.setText("Draw over the live screen");toolbar.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+  hint=new TextView(s);hint.setGravity(Gravity.CENTER);hint.setTextSize(11);hint.setSingleLine(true);hint.setEllipsize(android.text.TextUtils.TruncateAt.END);hint.setTextColor(0xffdcfff9);hint.setText("Draw over the live screen");toolbar.addView(hint,new LinearLayout.LayoutParams(-1,-2));
   shapes=new LinearLayout(s);shapes.setGravity(Gravity.CENTER);
   rect=button(shapes,"▭ Rect","Rectangle selection",()->mode(SmartSelectShape.RECT));oval=button(shapes,"◯ Oval","Oval selection",()->mode(SmartSelectShape.OVAL));lasso=button(shapes,"✎ Lasso","Freehand lasso selection",()->mode(SmartSelectShape.LASSO));
   toolbar.addView(shapes,new LinearLayout.LayoutParams(-1,-2));
@@ -54,7 +55,7 @@ final class LiveSelectOverlay {
    if(!open||!textLoading)return;textLoading=false;
    if(index==null||index.units.isEmpty()){
     ocrFallback=problem==null||!problem.toLowerCase(java.util.Locale.ROOT).contains("protects its screen");
-    hint.setText(problem==null?"Text unavailable. Draw a region for offline OCR.":problem);
+    hint.setContentDescription(problem);hint.setText(ocrFallback?"No live text · draw a region, tap OCR":"Protected screen · text unavailable");
     if(ocrFallback){commands.removeAllViews();button(commands,"OCR","Offline OCR fallback",()->submit(true));button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));}
     return;
    }
@@ -70,6 +71,7 @@ final class LiveSelectOverlay {
   if(textIndex==null)return;textIndex=null;ocrFallback=false;action.endLiveText();imageCommands();canvas.reset();hint.setText("Source text changed. Tap Text to select the new text.");
  }
  private void completeText(boolean share){
+  if(!action.validLiveText()){invalidateLiveText();return;}
   if(textIndex==null||!textIndex.hasSelection()){hint.setText("Tap or drag over exposed source text first.");return;}
   String value=textIndex.selected();if(value.isEmpty()){hint.setText("No selected text.");return;}
   if(share){
@@ -129,7 +131,7 @@ final class LiveSelectOverlay {
     if(!textIndex.hasSelection())return;
     int[] loc=new int[2];getLocationOnScreen(loc);c.save();c.translate(-loc[0],-loc[1]);
     paint.setStyle(Paint.Style.FILL);paint.setColor(0x9942dec8);
-    for(int i=textIndex.start;i<=textIndex.end;i++){RectF r=textIndex.units.get(i).bounds;c.drawRoundRect(r,dp(2),dp(2),paint);}
+    for(int i=textIndex.start;i<=textIndex.end;i++){RectF r=textIndex.units.get(i).bounds;if(r.isEmpty())continue;c.drawRoundRect(r,dp(2),dp(2),paint);}
     RectF a=textIndex.startRect(),b=textIndex.endRect();
     paint.setColor(0xff087e82);c.drawCircle(a.left,a.bottom+dp(5),dp(8),paint);c.drawCircle(b.right,b.bottom+dp(5),dp(8),paint);
     paint.setColor(Color.WHITE);c.drawCircle(a.left,a.bottom+dp(5),dp(3),paint);c.drawCircle(b.right,b.bottom+dp(5),dp(3),paint);

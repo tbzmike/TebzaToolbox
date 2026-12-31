@@ -112,8 +112,19 @@ raw=adb('exec-out','screencap','-p',check=False)
 if raw.startswith(b'\x89PNG'):
  protected=Image.open(io.BytesIO(raw)).convert('RGB')
  assert sum(1 for rr,gg,bb in protected.getdata() if abs(rr-22)<=8 and abs(gg-161)<=8 and abs(bb-104)<=8)<100,'Own protected result disclosed synthetic source pixels'
-click('Allow screenshots of Smart Select results only');assert find('Allow screenshots of Smart Select results only').get('checked')=='true'
 print('RECT selected PNG, opaque corners + own result protection:',r.size,flush=True);click('Close',True)
+# The user default is protected. Native word selection and image capture
+# must still work under the own secure overlay without screen screenshots.
+time.sleep(2);source();exact();overlay();w,h,d=display()
+rawtap(w/2-42*d,114*d);time.sleep(2.5);rawtap(.29*w,.48*h);time.sleep(.3);rawtap(w/2-54*d,114*d);time.sleep(8)
+assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
+rawtap(.5*w,.89*h);find('CLIP: TEBZA',exact=True)
+print('DEFAULT OWN PROTECTION DOES NOT BLOCK NATIVE LIVE TEXT COPY PASS',flush=True)
+time.sleep(2);source();exact();overlay();shape('rect');region('rect');find('Captured selected region only')
+assert find('Allow screenshots of Smart Select results only').get('checked')=='false'
+click('Allow screenshots of Smart Select results only');assert find('Allow screenshots of Smart Select results only').get('checked')=='true'
+click('Close',True)
+print('DEFAULT OWN PROTECTION DOES NOT BLOCK REGION CAPTURE PASS',flush=True)
 time.sleep(2);source();exact();overlay();shape('oval');region('oval');find('Captured selected region only');o=saved_png()
 assert o.getpixel((0,0))[3]==0 and o.getpixel((o.width//2,o.height//2))[3]>240,o.size
 o.save('runtime/oval-selected.png');print('OVAL selected PNG, transparent corners:',o.size,flush=True);click('Close',True)
@@ -131,20 +142,22 @@ while time.monotonic()<end:
  time.sleep(.4)
 else:raise AssertionError('Native image share chooser never opened: '+ET.tostring(tree(),encoding='unicode')[:3000])
 print('IMAGE COPY AND NATIVE SHARE CHOOSER PASS',flush=True)
-sh('input','keyevent','4');find('Captured selected region only');click('Close',True)
+time.sleep(2);sh('input','keyevent','4');time.sleep(1.5)
+if re.search(r'(topResumedActivity|ResumedActivity|Resumed:).*com.android.intentresolver',sh('dumpsys','activity','activities')):sh('input','keyevent','4');time.sleep(1)
+find('Captured selected region only');click('Close',True)
 # True native text selection: no screenshot/result editor, tap actual word
 # on the resumed app, see the highlight/handles, then copy a subset.
 def live_text_ready():
  w,h,d=display();rawtap(w/2-42*d,114*d);time.sleep(2.5)
  assert 'Smart Select live screen' in sh('dumpsys','window','windows')
  return w,h,d
-def highlight(w,h):
+def highlight(w,h,name='live-text-highlight.png'):
  pic=screen();center=pic.crop((int(.07*w),int(.35*h),int(.94*w),int(.64*h)))
  n=sum(1 for r,g,b in center.getdata() if 100<r<180 and g>195 and b>175)
  assert n>100,'Actual source word highlight not visible: '+str(n)
- pic.save('runtime/live-text-highlight.png')
+ pic.save('runtime/'+name)
 def clip_check(value,w,h):
- time.sleep(.8);assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
+ time.sleep(8);assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
  assert re.search(r'(topResumedActivity|ResumedActivity|Resumed:).*za.co.tebza.smartfixture',sh('dumpsys','activity','activities'))
  rawtap(w*.5,h*.89);find('CLIP: '+value,exact=True)
 time.sleep(2);source();exact();overlay();w,h,d=live_text_ready()
@@ -154,7 +167,7 @@ print('DIRECT LIVE WORD HIGHLIGHT + HANDLES / CLIPBOARD EXACT SUBSET TEBZA PASS'
 time.sleep(2);source();exact();overlay();w,h,d=live_text_ready()
 rawtap(.29*w,.48*h);time.sleep(.3)
 # Drag the end handle from end of first word across the next visible word.
-sh('input','swipe',str(round(.54*w)),str(round(.53*h)),str(round(.85*w)),str(round(.48*h)),'600');time.sleep(.3);highlight(w,h)
+sh('input','swipe',str(round(.54*w)),str(round(.53*h)),str(round(.85*w)),str(round(.48*h)),'600');time.sleep(.3);highlight(w,h,'live-text-extended.png')
 rawtap(w/2-54*d,114*d);clip_check('TEBZA TEST',w,h)
 print('LIVE HANDLE EXTENSION / EXACT NATIVE TEXT SUBSET PASS',flush=True)
 time.sleep(2);source();exact();overlay();w,h,d=live_text_ready();rawtap(.29*w,.48*h);time.sleep(.3)
@@ -164,7 +177,8 @@ while time.monotonic()<deadline:
  if re.search(r'(ChooserActivity|ResolverActivity)',sh('dumpsys','activity','activities'),re.I):break
  time.sleep(.4)
 else:raise AssertionError('Direct live text share chooser did not open')
-sh('input','keyevent','4')
+time.sleep(2);sh('input','keyevent','4');time.sleep(1)
+if re.search(r'(topResumedActivity|ResumedActivity|Resumed:).*com.android.intentresolver',sh('dumpsys','activity','activities')):sh('input','keyevent','4');time.sleep(1)
 print('DIRECT LIVE TEXT SHARE CHOOSER PASS',flush=True)
 # An app that draws text on Canvas exposes no native characters; only the
 # explicit labelled OCR region operation may recognize it.

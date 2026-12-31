@@ -34,7 +34,7 @@ public final class SmartSelectService extends AccessibilityService {
  private final Handler main=new Handler(Looper.getMainLooper());
  private long serial;
  private boolean busy=false;
- private LiveSelectOverlay overlay; private Target liveTarget; private boolean liveTextMonitoring;
+ private LiveSelectOverlay overlay; private Target liveTarget; private boolean liveTextMonitoring; private long textRequest;
  private final Runnable checkLive=()->verifyLiveSource();
  @Override public void onServiceConnected() {
   super.onServiceConnected();
@@ -64,7 +64,7 @@ public final class SmartSelectService extends AccessibilityService {
    if(info.eventTypes!=desired){info.eventTypes=desired;setServiceInfo(info);}
   }}catch(RuntimeException ignored){}
  }
- void cancel(){serial++;busy=false;main.removeCallbacksAndMessages(null);if(overlay!=null){overlay.close(false);overlay=null;}liveTarget=null;windowEvents(false);}
+ void cancel(){serial++;textRequest++;busy=false;main.removeCallbacksAndMessages(null);if(overlay!=null){overlay.close(false);overlay=null;}liveTarget=null;windowEvents(false);}
  private void notifyUser(String detail){Toast.makeText(this,detail,Toast.LENGTH_LONG).show();}
  void beginLive(){
   if(Build.VERSION.SDK_INT<30||getSystemService(KeyguardManager.class).isKeyguardLocked()){notifyUser("Unlock your phone and try Smart Select again.");return;}
@@ -84,7 +84,8 @@ public final class SmartSelectService extends AccessibilityService {
    overlay=new LiveSelectOverlay(this,new LiveSelectOverlay.Action(){
     @Override public void dismissed(){cancel();}
     @Override public void requestLiveText(LiveSelectOverlay.TextReady ready){prepareLiveText(ready);}
-    @Override public void endLiveText(){windowEvents(true);}
+    @Override public void endLiveText(){textRequest++;windowEvents(true);}
+    @Override public boolean validLiveText(){try{return liveTextMonitoring&&liveTarget!=null&&liveTarget.same(target(false))&&!getSystemService(KeyguardManager.class).isKeyguardLocked();}catch(RuntimeException e){return false;}}
     @Override public void selected(SmartSelectShape shape,boolean wantText){
      Target expected=liveTarget;
      // The overlay is already removed before any screen frame is requested.
@@ -92,10 +93,9 @@ public final class SmartSelectService extends AccessibilityService {
      requestExpected(expected,(bitmap,error)->{
       if(bitmap==null){notifyUser(error==null?"Capture unavailable.":error);return;}
       try{
-       String value=wantText&&Build.VERSION.SDK_INT>=34?liveText(expected,shape):null;
-       if(value!=null&&!value.trim().isEmpty()){SmartSelectActivity.showSelection(SmartSelectService.this,null,value,false);return;}
+       // An explicit OCR choice stays OCR; never fall back to the old text-result extraction UI.
        Bitmap chosen=shape.crop(bitmap,expected.bounds);
-       SmartSelectActivity.showSelection(SmartSelectService.this,chosen,null,wantText);
+       SmartSelectActivity.showSelection(SmartSelectService.this,chosen,wantText);
       }catch(Exception ex){notifyUser(ex.getMessage()==null?"Selection unavailable.":ex.getMessage());}
       finally{bitmap.recycle();}
      });
@@ -106,26 +106,26 @@ public final class SmartSelectService extends AccessibilityService {
  }
  private void prepareLiveText(LiveSelectOverlay.TextReady ready){
   if(Build.VERSION.SDK_INT<34){ready.ready(null,"Live character bounds require Android 14+. Draw a region, then tap Text for offline OCR.");return;}
-  final Target expected=liveTarget;final long token=serial;final LiveSelectOverlay ui=overlay;
+  final Target expected=liveTarget;final long token=serial,request=++textRequest;final LiveSelectOverlay ui=overlay;
   if(expected==null||ui==null||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.ready(null,"Original app unavailable.");return;}
   final java.util.concurrent.atomic.AtomicBoolean finished=new java.util.concurrent.atomic.AtomicBoolean();
   // Only when Text is explicitly invoked: Android checks whether the
   // source window permits capture. No preview or persisted frame; the
   // temporary buffer is discarded before reading native accessible text.
-  Runnable timeout=()->{if(serial==token&&overlay==ui&&finished.compareAndSet(false,true))ready.ready(null,"Android text check timed out. Draw a region for OCR if allowed.");};
+  Runnable timeout=()->{if(serial==token&&request==textRequest&&overlay==ui&&finished.compareAndSet(false,true))ready.ready(null,"Android text check timed out. Draw a region for OCR if allowed.");};
   main.postDelayed(timeout,5000);
   try{
    if(!expected.same(target(false))){main.removeCallbacks(timeout);ready.ready(null,"The source window changed.");return;}
    takeScreenshotOfWindow(expected.id,getMainExecutor(),new TakeScreenshotCallback(){
     @Override public void onFailure(int error){
      main.removeCallbacks(timeout);
-     if(serial==token&&overlay==ui&&finished.compareAndSet(false,true))
+     if(serial==token&&request==textRequest&&overlay==ui&&finished.compareAndSet(false,true))
       ready.ready(null,error==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW?"This app protects its screen. No text or image capture.":"Android text check unavailable. Draw a region for OCR if allowed.");
     }
     @Override public void onSuccess(ScreenshotResult result){
      main.removeCallbacks(timeout);
      try(HardwareBuffer buffer=result.getHardwareBuffer()){
-      if(serial!=token||overlay!=ui||!finished.compareAndSet(false,true))return;
+      if(serial!=token||request!=textRequest||overlay!=ui||!finished.compareAndSet(false,true))return;
       Bitmap hardware=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());if(hardware==null){ready.ready(null,"No accessible source frame.");return;}
       Bitmap check=null;
       try{check=hardware.copy(Bitmap.Config.ARGB_8888,false);if(check==null||blank(check)){ready.ready(null,"This app protects its screen. No text or image capture.");return;}}
@@ -133,8 +133,8 @@ public final class SmartSelectService extends AccessibilityService {
       if(!expected.same(target(false))||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.ready(null,"Source changed. Reopen Smart Select.");return;}
       LiveTextIndex index=indexText(expected);
       if(index==null||index.units.isEmpty()){ready.ready(null,"No native text exposed here. Draw a region, then tap Text for offline OCR.");return;}
-      if(serial==token&&overlay==ui){windowEvents(true,true);ready.ready(index,null);}
-     }catch(Exception e){if(serial==token&&overlay==ui)ready.ready(null,"Native text unavailable. Draw a region for offline OCR.");}
+      if(serial==token&&request==textRequest&&overlay==ui){windowEvents(true,true);ready.ready(index,null);}
+     }catch(Exception e){if(serial==token&&request==textRequest&&overlay==ui)ready.ready(null,"Native text unavailable. Draw a region for offline OCR.");}
     }
    });
   }catch(Exception e){main.removeCallbacks(timeout);if(finished.compareAndSet(false,true))ready.ready(null,"Android did not allow live text.");}
@@ -169,11 +169,13 @@ public final class SmartSelectService extends AccessibilityService {
           if(glyph==null)glyph=r;else glyph.union(r);
          }
          if(glyph!=null)units.add(new LiveTextIndex.Unit(value.substring(ix,ix+chars),glyph,run,false));
+         else if(Character.isWhitespace(value.codePointAt(ix)))units.add(new LiveTextIndex.Unit(value.substring(ix,ix+chars),new RectF(),run,false));
+         else if(!units.isEmpty()&&!units.get(units.size()-1).bounds.isEmpty())units.add(new LiveTextIndex.Unit(" ",new RectF(),run,false)); // preserve boundary without retaining off-screen glyph
          ix+=chars;
         }
        }
-       if(units.isEmpty()&&box.equals(visible)&&!n.isScrollable()&&!n.isEditable())units.add(new LiveTextIndex.Unit(value,new RectF(visible),run,true));
-       if(!units.isEmpty()){runs.add(new TextRun(new RectF(visible),run,units));count+=units.size();}
+       if(units.stream().noneMatch(u->!u.bounds.isEmpty())&&box.equals(visible)&&!n.isScrollable()&&!n.isEditable()){units.clear();units.add(new LiveTextIndex.Unit(value,new RectF(visible),run,true));}
+       if(units.stream().anyMatch(u->!u.bounds.isEmpty())){runs.add(new TextRun(new RectF(visible),run,units));count+=units.size();}
        continue;
       }
       for(int j=0;j<n.getChildCount();j++){AccessibilityNodeInfo ch=n.getChild(j);if(ch!=null)stack.push(ch);}
@@ -320,56 +322,6 @@ public final class SmartSelectService extends AccessibilityService {
     else takeScreenshot(Display.DEFAULT_DISPLAY,getMainExecutor(),cb);
    }catch(Exception e){fail(token,out,e.getMessage()==null?"Screen capture unavailable.":e.getMessage());}
  }
- /**
-  * Read only accessible text in the explicit shape, after the same window
-  * passed Android's screenshot security check. No password/sensitive fields.
-  * A partially selected node without character bounds triggers OCR fallback.
-  */
- private String liveText(Target expected,SmartSelectShape shape){
-  if(Build.VERSION.SDK_INT<34||expected==null||!expected.same(target(false)))return null;
-  Region selected=shape.region();ArrayList<Word> words=new ArrayList<>();
-  List<AccessibilityWindowInfo> windows=getWindows();AccessibilityNodeInfo source=null;
-  try{
-   for(AccessibilityWindowInfo w:windows){if(w.getId()==expected.id){source=w.getRoot();break;}}
-   if(source==null)return null;
-   ArrayDeque<AccessibilityNodeInfo> stack=new ArrayDeque<>();stack.push(source);source=null;int visited=0;
-   try{
-    while(!stack.isEmpty()){
-     AccessibilityNodeInfo n=stack.pop();
-     try{
-      if(++visited>3500)return null;
-      if(!n.isVisibleToUser()||n.isPassword()||n.isAccessibilityDataSensitive())continue;
-      Rect box=new Rect();n.getBoundsInScreen(box);if(box.isEmpty()||selected.quickReject(box))continue;
-      CharSequence shown=n.getText();
-      if(shown!=null&&shown.length()>0&&shown.length()<=5000){
-       String value=shown.toString();Region excluded=new Region(box);excluded.op(selected,Region.Op.DIFFERENCE);
-       if(excluded.isEmpty()){words.add(new Word(box,value));continue;}
-       Bundle args=new Bundle();args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);
-       args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,value.length());
-       if(!n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY,args))return null;
-       Parcelable[] locations=n.getExtras().getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY);
-       if(locations==null||locations.length!=value.length())return null;
-       StringBuilder chosen=new StringBuilder();boolean included=false;
-       for(int ix=0;ix<value.length();ix++){
-        Parcelable loc=locations[ix];if(loc instanceof RectF){RectF r=(RectF)loc;
-         if(selected.contains((int)r.centerX(),(int)r.centerY())){chosen.append(value.charAt(ix));included=true;}
-         else if(included&&Character.isWhitespace(value.charAt(ix)))chosen.append(' ');
-        }
-       }
-       if(chosen.toString().trim().length()>0)words.add(new Word(box,chosen.toString()));
-       continue;
-      }
-      for(int j=0;j<n.getChildCount();j++){AccessibilityNodeInfo ch=n.getChild(j);if(ch!=null)stack.push(ch);}
-     }finally{n.recycle();}
-    }
-   }finally{while(!stack.isEmpty())stack.pop().recycle();}
-  }finally{if(source!=null)source.recycle();for(AccessibilityWindowInfo w:windows)w.recycle();}
-  if(!expected.same(target(false)))return null;
-  words.sort((a,b)->a.box.top==b.box.top?Integer.compare(a.box.left,b.box.left):Integer.compare(a.box.top,b.box.top));
-  StringBuilder out=new StringBuilder();for(Word w:words){if(out.length()>0)out.append('\n');out.append(w.text);if(out.length()>50000)return null;}
-  return out.length()==0?null:out.toString();
- }
- private static final class Word {final Rect box;final String text;Word(Rect b,String t){box=new Rect(b);text=t;}}
  static boolean blank(Bitmap b){
   // Reject all-black / nearly black protected pixels (ordinary dark themes
   // still have bright text/artwork). Sampling bounded to 33×33 pixels.
