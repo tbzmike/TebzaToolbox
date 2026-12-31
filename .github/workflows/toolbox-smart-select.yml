@@ -58,6 +58,7 @@ jobs:
           (cd fixture && zip -q base.apk classes.dex)
           "$BUILD_TOOLS/zipalign" -f 4 fixture/base.apk fixture/ready.apk
           "$BUILD_TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out fixture/smart-fixture.apk fixture/ready.apk
+          bash ci/build-smart-fixtures.sh
           sha256sum out/ready.apk out/TebzaToolbox.apk
           python - <<'PY'
           from zipfile import ZipFile
@@ -74,6 +75,8 @@ jobs:
             out/ready.apk
             out/TebzaToolbox.apk
             fixture/smart-fixture.apk
+            fixture/baseline-test.apk
+            fixture/instrumentation.apk
   android:
     needs: build
     strategy:
@@ -81,7 +84,7 @@ jobs:
       matrix:
         api: [34,36]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: base64 -d verification/smart-select-source.b64 | tar -xz
@@ -104,19 +107,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
-          script: |
-            adb shell input keyevent 82
-            adb install out/TebzaToolbox.apk
-            adb install fixture/smart-fixture.apk
-            mkdir -p runtime
-            set +e
-            python ci/smart_select_native.py > runtime/test.txt 2>&1
-            code=$?
-            cat runtime/test.txt
-            adb exec-out screencap -p > runtime/final.png
-            adb logcat -d -t 6000 > runtime/logcat.txt
-            adb shell dumpsys accessibility > runtime/accessibility.txt
-            exit $code
+          script: bash ci/run-smart-select.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
