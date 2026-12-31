@@ -4,8 +4,8 @@ mkdir -p runtime
 adb shell input keyevent 82
 adb install fixture/baseline-test.apk
 adb install -r out/TebzaToolbox.apk
-adb shell dumpsys package za.co.tebza.toolbox | grep -F "versionName=0.2.19"
-echo "PASS same-certificate test upgrade from 0.2.18 baseline"
+adb shell dumpsys package za.co.tebza.toolbox | grep -F "versionName=0.2.20"
+echo "PASS same-certificate test upgrade from 0.2.19 baseline"
 adb install fixture/smart-fixture.apk
 set +e
 python ci/smart_select_native.py > runtime/test.txt 2>&1
