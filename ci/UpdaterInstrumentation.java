@@ -77,7 +77,7 @@ public final class UpdaterInstrumentation extends Instrumentation{
   File reject=new File(c.getFilesDir(),"reject.apk");
   write(reject,wrong);rejectArchive(create("0.2.20",wrong),reject);
   write(reject,wrongPackage);rejectArchive(create("0.2.20",wrongPackage),reject);
-  rejectArchive(create("0.2.20",good),ready(offer));reject.delete();
+  rejectArchive(create("0.2.21",good),ready(offer));reject.delete();
   Uri uri=(Uri)call(provider,"uri",new Class[]{Context.class},c);
   try(InputStream in=c.getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);check(Arrays.equals(good,out.toByteArray()),"Provider exact asset");}
   try{c.getContentResolver().openFileDescriptor(uri,"rw");throw new AssertionError("Write grant exposed");}catch(FileNotFoundException e){}
@@ -95,7 +95,7 @@ public final class UpdaterInstrumentation extends Instrumentation{
   call(down,"pause",new Class[]{Context.class,boolean.class},c,true);check(state().equals("idle")&&!ready(offer).exists()&&!part.exists(),"stop and cleanup");
   call(down,"discovered",new Class[]{Context.class,asset,boolean.class},c,offer,true);check(state().equals("idle"),"stopped version suppression");
   call(down,"setAutomatic",new Class[]{Context.class,boolean.class},c,false);
-  Object later=create("0.2.20",good);call(down,"discovered",new Class[]{Context.class,asset,boolean.class},c,later,true);check(state().equals("idle"),"opt-out respected");
+  Object later=create("0.2.21",good);call(down,"discovered",new Class[]{Context.class,asset,boolean.class},c,later,true);check(state().equals("idle"),"opt-out respected");
   field(watch,"fixture",null);field(down,"fixtureConnector",null);result.putString("stream","\nPASS Android scheduled discovery, constrained download, pause notification, exact resume, archive signer/package/version rejection, verified provider, native installer intent and no silent update, stop, opt-out\n");finish(Activity.RESULT_OK,result);
  }catch(Throwable e){result.putString("stream","\nFAIL: "+android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,result);}}
 }

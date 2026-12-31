@@ -1,0 +1,82 @@
+name: Exact 0.2.19 updater misversion fixture retry
+on:
+  push:
+    branches: ['verify/toolbox-0.2.19-updater-retry']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: smart-select-exact-payload
+          run-id: 53010315150
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          echo 'ebf007153ae68777c71080fc8d1b84101bc5b7b3acc0031817cbe9ee1ac1589d  out/ready.apk' | sha256sum -c
+          echo 'e8c3f7807931fbf768d4988ffea367c99afe2f72e540f9c47976e0d994398f99  out/TebzaToolbox.apk' | sha256sum -c
+          manager=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+          "$manager" 'platforms;android-36' 'build-tools;36.0.0'
+          keytool -genkeypair -alias ci -keystore /tmp/test.p12 -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 14 -dname CN=CI -storetype PKCS12
+          export BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          "$BUILD_TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out out/retry.apk out/ready.apk
+          mv out/retry.apk out/TebzaToolbox.apk
+          bash ci/build-smart-fixtures.sh
+          python - <<'PY'
+          import hashlib
+          from zipfile import ZipFile
+          def payload(p):
+           with ZipFile(p) as z:return {n:z.read(n) for n in z.namelist() if not n.startswith('META-INF/')}
+          a=payload('out/ready.apk');b=payload('out/TebzaToolbox.apk');assert a==b
+          h=hashlib.sha256()
+          for n,v in sorted(a.items()):h.update(n.encode()+b'\0'+hashlib.sha256(v).digest())
+          assert h.hexdigest()=='6d8ba268a4739e8eb02123a155a274cf4658b8f7b0d6da24e5b66b2e41cb7c1d'
+          print('No production rebuild; canonical exact payload confirmed before updater test.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-updater-fixture
+          path: |
+            out/TebzaToolbox.apk
+            fixture/baseline-test.apk
+            fixture/instrumentation.apk
+  updater:
+    needs: fixture
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-updater-fixture
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: bash -c 'set -e; mkdir -p runtime; adb shell input keyevent 82; adb install fixture/baseline-test.apk; adb install -r out/TebzaToolbox.apk; adb install fixture/instrumentation.apk; adb shell pm grant za.co.tebza.toolbox android.permission.POST_NOTIFICATIONS || true; adb shell svc wifi enable; adb shell am instrument -w -r za.co.tebza.toolbox.test/za.co.tebza.toolbox.UpdaterInstrumentation | tee runtime/Updater.txt; grep -q "INSTRUMENTATION_CODE: -1" runtime/Updater.txt && ! grep -q "FAIL:" runtime/Updater.txt'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: updater-native-${{ matrix.api }}
+          path: runtime/
