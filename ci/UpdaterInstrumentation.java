@@ -34,7 +34,7 @@ public final class UpdaterInstrumentation extends Instrumentation{
  @Override public void onStart(){Bundle result=new Bundle();try{
   c=getTargetContext();watch=cl("UpdateWatch");down=cl("UpdateDownload");asset=cl("ReleaseMetadata$Asset");transfer=cl("UpdateTransfer");provider=cl("UpdateApkProvider");
   byte[] good=read("next.apk"),wrong=read("wrong.apk"),wrongPackage=read("wrong-package.apk");
-  Object offer=create("0.2.19",good);
+  Object offer=create("0.2.20",good);
   check((Boolean)call(down,"automatic",new Class[]{Context.class},c),"automatic default");
   Class<?> fixture=cl("UpdateWatch$Fixture");field(watch,"fixture",proxy(fixture,(p,m,a)->offer));
   Class<?> conn=cl("UpdateTransfer$Connector"),resp=cl("UpdateTransfer$Response");
@@ -75,8 +75,8 @@ public final class UpdaterInstrumentation extends Instrumentation{
   check(ready(offer).length()==good.length&&!part.exists(),"ready archive atomic rename");
   call(down,"verifyApk",new Class[]{Context.class,asset,File.class},c,offer,ready(offer));
   File reject=new File(c.getFilesDir(),"reject.apk");
-  write(reject,wrong);rejectArchive(create("0.2.19",wrong),reject);
-  write(reject,wrongPackage);rejectArchive(create("0.2.19",wrongPackage),reject);
+  write(reject,wrong);rejectArchive(create("0.2.20",wrong),reject);
+  write(reject,wrongPackage);rejectArchive(create("0.2.20",wrongPackage),reject);
   rejectArchive(create("0.2.20",good),ready(offer));reject.delete();
   Uri uri=(Uri)call(provider,"uri",new Class[]{Context.class},c);
   try(InputStream in=c.getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);check(Arrays.equals(good,out.toByteArray()),"Provider exact asset");}
@@ -90,7 +90,7 @@ public final class UpdaterInstrumentation extends Instrumentation{
   runOnMainSync(()->{try{Method m=activity.getClass().getDeclaredMethod("install");m.setAccessible(true);m.invoke(activity);}catch(Exception e){throw new RuntimeException(e);}});
   boolean installer=false;for(int i=0;i<100;i++){String dump=shellOut("dumpsys activity activities");if(Arrays.stream(dump.split("\n")).anyMatch(line->(line.contains("topResumedActivity")||line.contains("mResumedActivity"))&&(line.toLowerCase(Locale.ROOT).contains("packageinstaller")||line.toLowerCase(Locale.ROOT).contains("permissioncontroller")))){installer=true;break;}Thread.sleep(200);}
   check(installer,"Android native package installer UI opened");shell("input keyevent KEYCODE_BACK");Thread.sleep(500);
-  check(c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName.equals("0.2.18"),"no silent install");
+  check(c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName.equals("0.2.19"),"no silent install");
   runOnMainSync(()->activity.finish());
   call(down,"pause",new Class[]{Context.class,boolean.class},c,true);check(state().equals("idle")&&!ready(offer).exists()&&!part.exists(),"stop and cleanup");
   call(down,"discovered",new Class[]{Context.class,asset,boolean.class},c,offer,true);check(state().equals("idle"),"stopped version suppression");

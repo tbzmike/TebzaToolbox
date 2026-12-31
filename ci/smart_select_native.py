@@ -152,8 +152,12 @@ def live_text_ready():
  assert 'Smart Select live screen' in sh('dumpsys','window','windows')
  return w,h,d
 def highlight(w,h,name='live-text-highlight.png'):
- pic=screen();center=pic.crop((int(.07*w),int(.35*h),int(.94*w),int(.64*h)))
- n=sum(1 for r,g,b in center.getdata() if 100<r<180 and g>195 and b>175)
+ end=time.monotonic()+10
+ while time.monotonic()<end:
+  pic=screen();center=pic.crop((int(.07*w),int(.35*h),int(.94*w),int(.64*h)))
+  n=sum(1 for r,g,b in center.getdata() if 170<r<220 and g>225 and b>215)
+  if n>100:break
+  time.sleep(.35)
  assert n>100,'Actual source word highlight not visible: '+str(n)
  pic.save('runtime/'+name)
 def clip_check(value,w,h):
@@ -189,7 +193,7 @@ time.sleep(2);source();exact();overlay();w,h,d=live_text_ready()
 for attempt in range(3):
  rawtap(.29*w,.48*h);time.sleep(.6)
  pic=screen();center=pic.crop((int(.07*w),int(.35*h),int(.94*w),int(.64*h)))
- if sum(1 for r,g,b in center.getdata() if 100<r<180 and g>195 and b>175)>100:break
+ if sum(1 for r,g,b in center.getdata() if 170<r<220 and g>225 and b>215)>100:break
  # Wait for the bounded native text eligibility/index check; do not tap another action.
  time.sleep(1.2)
 else:raise AssertionError('Native live text highlight not available for direct Share')

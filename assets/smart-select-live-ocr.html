@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' blob: data:;"><script src="vendor/tesseract.min.js"></script></head><body><script>
+(async()=>{let worker;try{
+ const root=new URL('vendor/',location.href).href;
+ worker=await Tesseract.createWorker('eng',1,{workerPath:root+'worker.min.js',workerBlobURL:false,corePath:root+'tesseract-core-lstm.wasm.js',langPath:root.slice(0,-1),cacheMethod:'none'});
+ const image=await (await fetch('selection.png')).blob();
+ const out=await worker.recognize(image,{}, {blocks:true});
+ const lines=[];
+ for(const b of out.data.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[]){
+  const line=[];
+  for(const w of l.words||[]){
+   if(w.confidence<75||!w.symbols?.length)continue;
+   const word=[];
+   for(const s of w.symbols){const box=s.bbox;if(!box||s.confidence<55||!s.text)continue;word.push([s.text,box.x0,box.y0,box.x1,box.y1]);}
+   // Never copy a partly recognized word if individual symbol geometry is missing.
+   if(word.map(x=>x[0]).join('')===w.text)line.push(word);
+  }
+  if(line.length)lines.push(line);
+ }
+ await worker.terminate();worker=null;Result.done(JSON.stringify(lines));
+}catch(e){if(worker)await worker.terminate().catch(()=>{});Result.failed();}})();
+</script></body></html>

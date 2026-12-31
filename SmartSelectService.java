@@ -34,7 +34,7 @@ public final class SmartSelectService extends AccessibilityService {
  private final Handler main=new Handler(Looper.getMainLooper());
  private long serial;
  private boolean busy=false;
- private LiveSelectOverlay overlay; private Target liveTarget; private boolean liveTextMonitoring,liveTextDirty; private long textRequest,lastTextCheck;
+ private LiveSelectOverlay overlay; private Target liveTarget; private boolean liveTextMonitoring,liveTextDirty; private LiveOcrSelection liveOcr; private long textRequest,lastTextCheck;
  private final Runnable checkLive=()->verifyLiveSource();
  @Override public void onServiceConnected() {
   super.onServiceConnected();
@@ -64,7 +64,7 @@ public final class SmartSelectService extends AccessibilityService {
    if(info.eventTypes!=desired){info.eventTypes=desired;setServiceInfo(info);}
   }}catch(RuntimeException ignored){}
  }
- void cancel(){serial++;textRequest++;busy=false;main.removeCallbacksAndMessages(null);if(overlay!=null){overlay.close(false);overlay=null;}liveTarget=null;windowEvents(false);}
+ void cancel(){if(liveOcr!=null){liveOcr.close();liveOcr=null;}serial++;textRequest++;busy=false;main.removeCallbacksAndMessages(null);if(overlay!=null){overlay.close(false);overlay=null;}liveTarget=null;windowEvents(false);}
  private void notifyUser(String detail){Toast.makeText(this,detail,Toast.LENGTH_LONG).show();}
  void beginLive(){
   if(Build.VERSION.SDK_INT<30||getSystemService(KeyguardManager.class).isKeyguardLocked()){notifyUser("Unlock your phone and try Smart Select again.");return;}
@@ -84,10 +84,12 @@ public final class SmartSelectService extends AccessibilityService {
    overlay=new LiveSelectOverlay(this,new LiveSelectOverlay.Action(){
     @Override public void dismissed(){cancel();}
     @Override public void requestLiveText(LiveSelectOverlay.TextReady ready){prepareLiveText(ready);}
-    @Override public void endLiveText(){textRequest++;windowEvents(true);}
+    @Override public void endLiveText(){textRequest++;if(liveOcr!=null){liveOcr.close();liveOcr=null;}windowEvents(true);}
+    @Override public void requestOpticalText(LiveSelectOverlay.TextReady ready){prepareOpticalText(ready);}
     @Override public void verifyLiveText(LiveTextIndex selection,java.util.function.Consumer<Boolean> ready){
      try{
       if(!liveTextMonitoring||liveTarget==null||!liveTarget.same(target(false))||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.accept(false);return;}
+      if(selection.optical){verifyOptical(selection,ready);return;}
       if(!liveTextDirty){ready.accept(true);return;}
       // A live animation or unrelated semantic update must not destroy
       // the visible handles. Recheck only on explicit Copy/Share.
@@ -142,7 +144,7 @@ public final class SmartSelectService extends AccessibilityService {
       finally{hardware.recycle();if(check!=null)check.recycle();}
       if(!expected.same(target(false))||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.ready(null,"Source changed. Reopen Smart Select.");return;}
       lastTextCheck=SystemClock.uptimeMillis();LiveTextIndex index=indexText(expected);
-      if(index==null||index.units.isEmpty()){ready.ready(null,"No native text exposed here. Draw a region, then tap Text for offline OCR.");return;}
+      if(index==null||(index.units.isEmpty()&&index.coarse.isEmpty())){ready.ready(null,"No native text exposed here. Draw a region, then tap Text for offline OCR.");return;}
       if(serial==token&&request==textRequest&&overlay==ui){liveTextDirty=false;windowEvents(true,true);ready.ready(index,null);}
      }catch(Exception e){if(serial==token&&request==textRequest&&overlay==ui)ready.ready(null,"Native text unavailable. Draw a region for offline OCR.");}
     }
@@ -152,7 +154,7 @@ public final class SmartSelectService extends AccessibilityService {
  private static final class TextRun {final RectF box;final int id;final List<LiveTextIndex.Unit> units;TextRun(RectF b,int n,List<LiveTextIndex.Unit> u){box=b;id=n;units=u;}}
  private LiveTextIndex indexText(Target expected){
   if(Build.VERSION.SDK_INT<34||!expected.same(target(false)))return null;
-  List<AccessibilityWindowInfo> windows=getWindows();AccessibilityNodeInfo source=null;ArrayList<TextRun> runs=new ArrayList<>();int count=0;
+  List<AccessibilityWindowInfo> windows=getWindows();AccessibilityNodeInfo source=null;ArrayList<TextRun> runs=new ArrayList<>();ArrayList<RectF> coarse=new ArrayList<>();int count=0;
   try{
    for(AccessibilityWindowInfo w:windows)if(w.getId()==expected.id){source=w.getRoot();break;}
    if(source==null)return null;
@@ -165,28 +167,32 @@ public final class SmartSelectService extends AccessibilityService {
       if(!n.isVisibleToUser()||n.isPassword()||n.isAccessibilityDataSensitive())continue;
       Rect box=new Rect();n.getBoundsInScreen(box);Rect visible=new Rect(box);
       if(box.isEmpty()||!visible.intersect(expected.bounds))continue;
+      // WebView/Chromium can expose visually rendered page content without getText() at all.
+      // Do not trust contentDescription as visible character geometry. The user may explicitly tap this region for offline OCR.
+      CharSequence kind=n.getClassName();if(kind!=null&&kind.toString().contains("WebView"))coarse.add(new RectF(visible));
       CharSequence raw=n.getText();
       if(raw!=null&&raw.length()>0&&raw.length()<=5000){
        String value=raw.toString();int run=++id;ArrayList<LiveTextIndex.Unit> units=new ArrayList<>();
        Bundle args=new Bundle();args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,value.length());
-       Parcelable[] locations=null;
+       Parcelable[] locations=null;boolean missingVisible=false;
        if(n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY,args)){CharSequence refreshed=n.getText();if(refreshed==null||!value.equals(refreshed.toString()))return null;locations=n.getExtras().getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY);}
        if(locations!=null&&locations.length==value.length()){
-        for(int ix=0;ix<value.length();){
-         int chars=Character.charCount(value.codePointAt(ix));RectF glyph=null;
+        android.icu.text.BreakIterator graphemes=android.icu.text.BreakIterator.getCharacterInstance();graphemes.setText(value);
+        for(int ix=graphemes.first(),end=graphemes.next();end!=android.icu.text.BreakIterator.DONE;ix=end,end=graphemes.next()){
+         int chars=end-ix;RectF glyph=null;
          for(int k=0;k<chars&&ix+k<locations.length;k++)if(locations[ix+k] instanceof RectF){
           RectF r=new RectF((RectF)locations[ix+k]);if(r.isEmpty()||!r.intersect(new RectF(visible)))continue;
           if(glyph==null)glyph=r;else glyph.union(r);
          }
          if(glyph!=null)units.add(new LiveTextIndex.Unit(value.substring(ix,ix+chars),glyph,run,false));
          else if(Character.isWhitespace(value.codePointAt(ix)))units.add(new LiveTextIndex.Unit(value.substring(ix,ix+chars),new RectF(),run,false));
-         else if(!units.isEmpty()&&!units.get(units.size()-1).bounds.isEmpty())units.add(new LiveTextIndex.Unit(" ",new RectF(),run,false)); // preserve boundary without retaining off-screen glyph
-         ix+=chars;
+         else {missingVisible=true;if(!units.isEmpty()&&!units.get(units.size()-1).bounds.isEmpty())units.add(new LiveTextIndex.Unit(" ",new RectF(),run,false));} // Never retain unknown geometry as precise text.
         }
        }
-       if(units.stream().noneMatch(u->!u.bounds.isEmpty())&&box.equals(visible)&&!n.isScrollable()&&!n.isEditable()){units.clear();units.add(new LiveTextIndex.Unit(value,new RectF(visible),run,true));}
-       if(units.stream().anyMatch(u->!u.bounds.isEmpty())){runs.add(new TextRun(new RectF(visible),run,units));count+=units.size();}
-       continue;
+       if(!missingVisible&&LiveTextIndex.precise(units)){runs.add(new TextRun(new RectF(visible),run,units));count+=units.size();continue;}
+       // A paragraph-size or repeated rectangle is not letter geometry.
+       // Keep only its anonymous bounds for the explicit OCR fallback; allow descendants to supply real geometry.
+       if(!value.trim().isEmpty()&&!n.isEditable())coarse.add(new RectF(visible));
       }
       for(int j=0;j<n.getChildCount();j++){AccessibilityNodeInfo ch=n.getChild(j);if(ch!=null)stack.push(ch);}
      }finally{n.recycle();}
@@ -196,7 +202,54 @@ public final class SmartSelectService extends AccessibilityService {
   if(!expected.same(target(false)))return null;
   runs.sort((a,b)->Float.compare(a.box.top,b.box.top)==0?Float.compare(a.box.left,b.box.left):Float.compare(a.box.top,b.box.top));
   ArrayList<LiveTextIndex.Unit> flat=new ArrayList<>();for(TextRun r:runs)flat.addAll(r.units);
-  return flat.isEmpty()?null:new LiveTextIndex(flat);
+  return flat.isEmpty()&&coarse.isEmpty()?null:new LiveTextIndex(flat,coarse,false);
+ }
+ // Explicit local OCR fallback: secure Android source screenshot only, no alternate capture.
+ private void prepareOpticalText(LiveSelectOverlay.TextReady ready){
+  if(Build.VERSION.SDK_INT<34||overlay==null||liveTarget==null){ready.ready(null,"Precise live OCR unavailable; draw a region.");return;}
+  final long serialCheck=serial,request=++textRequest;final LiveSelectOverlay ui=overlay;final Target expected=liveTarget;
+  if(liveOcr!=null){liveOcr.close();liveOcr=null;}
+  opticalFrame(expected,serialCheck,request,(bitmap,error)->{
+   if(bitmap==null){ready.ready(null,error);return;}
+   if(serial!=serialCheck||textRequest!=request||overlay!=ui){bitmap.recycle();return;}
+   liveOcr=new LiveOcrSelection(SmartSelectService.this,ui.root,expected.bounds,bitmap,(index,problem)->{
+    if(serial!=serialCheck||request!=textRequest||overlay!=ui)return;
+    liveOcr=null;if(index!=null&&expected.same(target(false))&&!getSystemService(KeyguardManager.class).isKeyguardLocked()){liveTextDirty=false;windowEvents(true,true);ready.ready(index,null);}
+    else ready.ready(null,problem==null?"Source changed or text geometry unavailable.":problem);
+   });liveOcr.start();
+  });
+ }
+ private void verifyOptical(LiveTextIndex selection,java.util.function.Consumer<Boolean> ready){
+  final long token=serial,request=textRequest; final Target expected=liveTarget;
+  long wait=Math.max(0,350-(SystemClock.uptimeMillis()-lastTextCheck));
+  main.postDelayed(()->opticalFrame(expected,token,request,(bitmap,error)->{
+   if(bitmap==null){ready.accept(false);return;}
+   try{ready.accept(serial==token&&textRequest==request&&expected.same(target(false))&&selection.pixelsMatch(bitmap,expected.bounds));}finally{bitmap.recycle();}
+  }),wait);
+ }
+ private void opticalFrame(Target expected,long token,long request,Result out){
+  if(expected==null||serial!=token||request!=textRequest||overlay==null||getSystemService(KeyguardManager.class).isKeyguardLocked()){out.done(null,"Source unavailable.");return;}
+  final java.util.concurrent.atomic.AtomicBoolean finished=new java.util.concurrent.atomic.AtomicBoolean();
+  Result deliver=(b,e)->{if(finished.compareAndSet(false,true)&&serial==token&&request==textRequest)out.done(b,e);else if(b!=null)b.recycle();};
+  main.postDelayed(()->deliver.done(null,"Live OCR source check timed out."),5000);
+  try{
+   Target before=target();if(!expected.same(before)||!before.sensitive.isEmpty()){deliver.done(null,"Source changed or contains sensitive fields; live OCR unavailable.");return;}
+   takeScreenshotOfWindow(expected.id,getMainExecutor(),new TakeScreenshotCallback(){
+    public void onFailure(int error){if(serial==token&&request==textRequest)deliver.done(null,error==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW?"This app protects its screen. No text or image capture.":"Android did not allow live OCR.");}
+    public void onSuccess(ScreenshotResult result){
+     Bitmap b=null;
+     try(HardwareBuffer buffer=result.getHardwareBuffer()){
+      if(serial!=token||request!=textRequest||overlay==null)return;
+      Target after=target();if(!expected.same(after)||!after.sensitive.isEmpty()||getSystemService(KeyguardManager.class).isKeyguardLocked()){deliver.done(null,"Source changed or contains sensitive fields; live OCR unavailable.");return;}
+      Bitmap hardware=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());if(hardware==null){deliver.done(null,"No source frame.");return;}
+      try{b=hardware.copy(Bitmap.Config.ARGB_8888,false);}finally{hardware.recycle();}
+      if(b==null||b.getWidth()!=expected.bounds.width()||b.getHeight()!=expected.bounds.height()||blank(b)){deliver.done(null,"This app protects its screen or its source geometry is unavailable.");return;}
+      lastTextCheck=SystemClock.uptimeMillis();Bitmap accepted=b;b=null;deliver.done(accepted,null);
+     }catch(Exception e){if(serial==token&&request==textRequest)deliver.done(null,"Live OCR source unavailable.");}
+     finally{if(b!=null)b.recycle();}
+    }
+   });
+  }catch(Exception e){deliver.done(null,"Live OCR not allowed.");}
  }
  private void verifyLiveSource(){
   if(overlay==null||liveTarget==null)return;
