@@ -170,6 +170,19 @@ rawtap(.29*w,.48*h);time.sleep(.3)
 sh('input','swipe',str(round(.54*w)),str(round(.53*h)),str(round(.85*w)),str(round(.48*h)),'600');time.sleep(.3);highlight(w,h,'live-text-extended.png')
 rawtap(w/2-54*d,114*d);clip_check('TEBZA TEST',w,h)
 print('LIVE HANDLE EXTENSION / EXACT NATIVE TEXT SUBSET PASS',flush=True)
+# Change actual selected native text while the source stays visible.
+# The action must reject stale copy and preserve the prior clipboard.
+time.sleep(2);sh('am','force-stop','za.co.tebza.smartfixture')
+sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','change_text','true');time.sleep(1);exact();overlay()
+w,h,d=live_text_ready();rawtap(.29*w,.48*h);time.sleep(.3);highlight(w,h,'live-text-before-change.png')
+time.sleep(11);rawtap(w/2-54*d,114*d);time.sleep(3)
+assert 'Smart Select live screen' in sh('dumpsys','window','windows'),'Stale selection unexpectedly copied or closed'
+screen().save('runtime/live-text-stale-refused.png')
+# After rejection toolbar is back to shape mode with close at center+42dp.
+rawtap(w/2+42*d,114*d);time.sleep(1)
+assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
+rawtap(.5*w,.89*h);find('CLIP: TEBZA TEST',exact=True)
+print('ACTUAL SELECTED SOURCE TEXT CHANGED / STALE COPY REFUSED / PRIOR CLIPBOARD RETAINED PASS',flush=True)
 time.sleep(2);source();exact();overlay();w,h,d=live_text_ready();rawtap(.29*w,.48*h);time.sleep(.3)
 rawtap(w/2-11*d,114*d)
 deadline=time.monotonic()+20

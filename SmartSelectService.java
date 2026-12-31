@@ -34,7 +34,7 @@ public final class SmartSelectService extends AccessibilityService {
  private final Handler main=new Handler(Looper.getMainLooper());
  private long serial;
  private boolean busy=false;
- private LiveSelectOverlay overlay; private Target liveTarget; private boolean liveTextMonitoring; private long textRequest;
+ private LiveSelectOverlay overlay; private Target liveTarget; private boolean liveTextMonitoring,liveTextDirty; private long textRequest,lastTextCheck;
  private final Runnable checkLive=()->verifyLiveSource();
  @Override public void onServiceConnected() {
   super.onServiceConnected();
@@ -44,8 +44,8 @@ public final class SmartSelectService extends AccessibilityService {
  @Override public void onAccessibilityEvent(AccessibilityEvent e) {
   // Only react to a window inventory change during the explicit live overlay.
   // Never read event text or source nodes here.
-  if(overlay!=null&&e!=null&&liveTextMonitoring&&liveTarget!=null&&e.getEventType()==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&e.getWindowId()==liveTarget.id){
-   overlay.invalidateLiveText();return;
+  if(overlay!=null&&e!=null&&liveTextMonitoring&&liveTarget!=null&&(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED||e.getEventType()==AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)&&e.getWindowId()==liveTarget.id){
+   liveTextDirty=true;return;
   }
   if(overlay!=null&&e!=null&&e.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED){
    main.removeCallbacks(checkLive);main.postDelayed(checkLive,220);
@@ -56,11 +56,11 @@ public final class SmartSelectService extends AccessibilityService {
  @Override public void onDestroy(){cancel();if(connected==this)connected=null;super.onDestroy();}
  private void windowEvents(boolean pending){windowEvents(pending,false);}
  private void windowEvents(boolean pending,boolean text){
-  liveTextMonitoring=pending&&text;
+  liveTextMonitoring=pending&&text;if(!liveTextMonitoring)liveTextDirty=false;
   // During an explicit request only, ask Android to refresh its interactive
   // window inventory on transitions. Events themselves are never inspected.
   try{AccessibilityServiceInfo info=getServiceInfo();if(info!=null){
-   int desired=pending?AccessibilityEvent.TYPE_WINDOWS_CHANGED|(text?AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:0):0;
+   int desired=pending?AccessibilityEvent.TYPE_WINDOWS_CHANGED|(text?(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED|AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED):0):0;
    if(info.eventTypes!=desired){info.eventTypes=desired;setServiceInfo(info);}
   }}catch(RuntimeException ignored){}
  }
@@ -85,7 +85,17 @@ public final class SmartSelectService extends AccessibilityService {
     @Override public void dismissed(){cancel();}
     @Override public void requestLiveText(LiveSelectOverlay.TextReady ready){prepareLiveText(ready);}
     @Override public void endLiveText(){textRequest++;windowEvents(true);}
-    @Override public boolean validLiveText(){try{return liveTextMonitoring&&liveTarget!=null&&liveTarget.same(target(false))&&!getSystemService(KeyguardManager.class).isKeyguardLocked();}catch(RuntimeException e){return false;}}
+    @Override public void verifyLiveText(LiveTextIndex selection,java.util.function.Consumer<Boolean> ready){
+     try{
+      if(!liveTextMonitoring||liveTarget==null||!liveTarget.same(target(false))||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.accept(false);return;}
+      if(!liveTextDirty){ready.accept(true);return;}
+      // A live animation or unrelated semantic update must not destroy
+      // the visible handles. Recheck only on explicit Copy/Share.
+      long wait=Math.max(0,350-(SystemClock.uptimeMillis()-lastTextCheck));
+      long marker=textRequest;
+      main.postDelayed(()->{if(textRequest==marker&&overlay!=null)prepareLiveText((fresh,problem)->ready.accept(selection.selectionMatches(fresh)));else ready.accept(false);},wait);
+     }catch(RuntimeException e){ready.accept(false);}
+    }
     @Override public void selected(SmartSelectShape shape,boolean wantText){
      Target expected=liveTarget;
      // The overlay is already removed before any screen frame is requested.
@@ -131,9 +141,9 @@ public final class SmartSelectService extends AccessibilityService {
       try{check=hardware.copy(Bitmap.Config.ARGB_8888,false);if(check==null||blank(check)){ready.ready(null,"This app protects its screen. No text or image capture.");return;}}
       finally{hardware.recycle();if(check!=null)check.recycle();}
       if(!expected.same(target(false))||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.ready(null,"Source changed. Reopen Smart Select.");return;}
-      LiveTextIndex index=indexText(expected);
+      lastTextCheck=SystemClock.uptimeMillis();LiveTextIndex index=indexText(expected);
       if(index==null||index.units.isEmpty()){ready.ready(null,"No native text exposed here. Draw a region, then tap Text for offline OCR.");return;}
-      if(serial==token&&request==textRequest&&overlay==ui){windowEvents(true,true);ready.ready(index,null);}
+      if(serial==token&&request==textRequest&&overlay==ui){liveTextDirty=false;windowEvents(true,true);ready.ready(index,null);}
      }catch(Exception e){if(serial==token&&request==textRequest&&overlay==ui)ready.ready(null,"Native text unavailable. Draw a region for offline OCR.");}
     }
    });
@@ -160,7 +170,7 @@ public final class SmartSelectService extends AccessibilityService {
        String value=raw.toString();int run=++id;ArrayList<LiveTextIndex.Unit> units=new ArrayList<>();
        Bundle args=new Bundle();args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,value.length());
        Parcelable[] locations=null;
-       if(n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY,args))locations=n.getExtras().getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY);
+       if(n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY,args)){CharSequence refreshed=n.getText();if(refreshed==null||!value.equals(refreshed.toString()))return null;locations=n.getExtras().getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY);}
        if(locations!=null&&locations.length==value.length()){
         for(int ix=0;ix<value.length();){
          int chars=Character.charCount(value.codePointAt(ix));RectF glyph=null;

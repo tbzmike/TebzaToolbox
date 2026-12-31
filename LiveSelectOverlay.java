@@ -13,7 +13,7 @@ final class LiveSelectOverlay {
  interface Action { void selected(SmartSelectShape shape,boolean text); void dismissed();
   default void requestLiveText(TextReady callback){callback.ready(null,"Live text unavailable. Draw a region and use offline OCR.");}
   default void endLiveText(){}
-  default boolean validLiveText(){return false;}
+  default void verifyLiveText(LiveTextIndex selection,java.util.function.Consumer<Boolean> ready){ready.accept(false);}
  }
  final Context service; final WindowManager manager; final Action action;
  final FrameLayout root; final Draw canvas; final LinearLayout toolbar, shapes, commands;
@@ -71,18 +71,24 @@ final class LiveSelectOverlay {
   if(textIndex==null)return;textIndex=null;ocrFallback=false;action.endLiveText();imageCommands();canvas.reset();hint.setText("Source text changed. Tap Text to select the new text.");
  }
  private void completeText(boolean share){
-  if(!action.validLiveText()){invalidateLiveText();return;}
-  if(textIndex==null||!textIndex.hasSelection()){hint.setText("Tap or drag over exposed source text first.");return;}
-  String value=textIndex.selected();if(value.isEmpty()){hint.setText("No selected text.");return;}
-  if(share){
-   try{Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,value);
-    Intent chooser=Intent.createChooser(send,"Share selected live text").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    close(true);service.startActivity(chooser);
-   }catch(RuntimeException e){Toast.makeText(service,"No share app available",Toast.LENGTH_SHORT).show();}
-  }else{
-   try{service.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Smart Select",value));close(true);Toast.makeText(service,"Selected live text copied",Toast.LENGTH_SHORT).show();}
-   catch(RuntimeException e){hint.setText("Android did not allow copying.");}
-  }
+  if(textLoading)return;
+  final LiveTextIndex selection=textIndex;
+  if(selection==null||!selection.hasSelection()){hint.setText("Tap or drag over exposed source text first.");return;}
+  final String value=selection.selected();if(value.isEmpty()){hint.setText("No selected text.");return;}
+  textLoading=true;
+  action.verifyLiveText(selection,valid->{
+   if(!open||textIndex!=selection||!textLoading)return;textLoading=false;
+   if(!valid){invalidateLiveText();hint.setText("Text changed · tap Text to select again");return;}
+   if(share){
+    try{Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,value);
+     Intent chooser=Intent.createChooser(send,"Share selected live text").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+     service.startActivity(chooser);close(true);
+    }catch(RuntimeException e){hint.setText("No share app available");}
+   }else{
+    try{service.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Smart Select",value));close(true);Toast.makeText(service,"Selected live text copied",Toast.LENGTH_SHORT).show();}
+    catch(RuntimeException e){hint.setText("Android did not allow copying.");}
+   }
+  });
  }
  void showInActivity(FrameLayout parent){embedded=parent;parent.addView(root,new FrameLayout.LayoutParams(-1,-1));open=true;watch();}
  void show(){

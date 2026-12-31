@@ -35,6 +35,24 @@ final class LiveTextIndex {
  RectF startRect(){return hasSelection()?units.get(start).bounds:null;}
  RectF endRect(){return hasSelection()?units.get(end).bounds:null;}
  RectF selectionBounds(){RectF box=new RectF();if(hasSelection())for(int i=start;i<=end;i++)if(!units.get(i).bounds.isEmpty())box.union(units.get(i).bounds);return box;}
+ boolean selectionMatches(LiveTextIndex fresh){
+  if(!hasSelection()||fresh==null)return false;
+  int size=end-start+1;
+  // Compare only selected characters, adjacent separators, and screen
+  // geometry; unrelated animated widgets don't invalidate this selection.
+  for(int first=0;first+size<=fresh.units.size();first++){
+   Unit a=units.get(start),b=fresh.units.get(first);
+   if(!sameUnit(a,b))continue;boolean equal=true;
+   for(int j=1;j<size;j++)if(!sameUnit(units.get(start+j),fresh.units.get(first+j))){equal=false;break;}
+   if(equal)return true;
+  }
+  return false;
+ }
+ private static boolean sameUnit(Unit a,Unit b){
+  if(a.whole!=b.whole||!a.value.equals(b.value))return false;
+  if(a.bounds.isEmpty()||b.bounds.isEmpty())return a.bounds.isEmpty()&&b.bounds.isEmpty();
+  return Math.abs(a.bounds.left-b.bounds.left)<=2&&Math.abs(a.bounds.top-b.bounds.top)<=2&&Math.abs(a.bounds.right-b.bounds.right)<=2&&Math.abs(a.bounds.bottom-b.bounds.bottom)<=2;
+ }
  String selected(){
   if(!hasSelection())return "";
   StringBuilder out=new StringBuilder();int prior=-1;

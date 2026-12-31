@@ -17,6 +17,7 @@ public class Source extends Activity {
   TextView art=new TextView(this);art.setGravity(Gravity.CENTER);art.setBackgroundColor(Color.rgb(227,24,65));art.setText("IMAGE");art.setTextColor(Color.WHITE);art.setTextSize(36);l.addView(art,new LinearLayout.LayoutParams(-1,0,1));
   android.os.Handler h=new android.os.Handler(getMainLooper());h.postDelayed(new Runnable(){boolean alternate;public void run(){if(isFinishing())return;alternate=!alternate;art.setBackgroundColor(alternate?Color.rgb(120,55,225):Color.rgb(227,24,65));h.postDelayed(this,550);}},550);
   TextView label=new TextView(this);label.setText("TEBZA TEST\nSCREEN TEXT");label.setTextColor(Color.BLACK);label.setTextSize(42);label.setGravity(Gravity.CENTER);l.addView(label,new LinearLayout.LayoutParams(-1,0,2));
+  if(getIntent().getBooleanExtra("change_text",false))h.postDelayed(()->label.setText("ALTERED SCREEN\nTEXT"),12000);
   TextView art2=new TextView(this);art2.setGravity(Gravity.CENTER);art2.setBackgroundColor(Color.rgb(22,161,104));art2.setText("GREEN");art2.setOnClickListener(v->{android.content.ClipboardManager cb=getSystemService(android.content.ClipboardManager.class);android.content.ClipData data=cb.getPrimaryClip();if(data!=null&&data.getItemCount()>0)art2.setText("CLIP: "+data.getItemAt(0).coerceToText(this));});art2.setTextSize(30);art2.setTextColor(Color.WHITE);l.addView(art2,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
  }
 }
