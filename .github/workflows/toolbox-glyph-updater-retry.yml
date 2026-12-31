@@ -74,7 +74,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
-          script: bash -c 'set -e; mkdir -p runtime; adb shell input keyevent 82; adb install fixture/baseline-test.apk; adb install -r out/TebzaToolbox.apk; adb install fixture/instrumentation.apk; adb shell pm grant za.co.tebza.toolbox android.permission.POST_NOTIFICATIONS || true; adb shell svc wifi enable; adb shell am instrument -w -r za.co.tebza.toolbox.test/za.co.tebza.toolbox.UpdaterInstrumentation | tee runtime/Updater.txt; grep -q "INSTRUMENTATION_CODE: -1" runtime/Updater.txt && ! grep -q "FAIL:" runtime/Updater.txt'
+          script: |
+            set -e; mkdir -p runtime; adb shell input keyevent 82; adb install fixture/baseline-test.apk; adb install -r out/TebzaToolbox.apk; adb install fixture/instrumentation.apk; adb shell pm grant za.co.tebza.toolbox android.permission.POST_NOTIFICATIONS || true; adb shell svc wifi enable; adb shell am instrument -w -r za.co.tebza.toolbox.test/za.co.tebza.toolbox.UpdaterInstrumentation | tee runtime/Updater.txt; grep -q "INSTRUMENTATION_CODE: -1" runtime/Updater.txt && ! grep -q "FAIL:" runtime/Updater.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
