@@ -1,0 +1,114 @@
+package za.co.tebza.toolbox;
+
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+
+/** Temporary interactive accessibility overlay. No screen image exists during drawing. */
+final class LiveSelectOverlay {
+ interface Action { void selected(SmartSelectShape shape,boolean text); void dismissed(); }
+ final Context service; final WindowManager manager; final Action action;
+ final FrameLayout root; final Draw canvas; final LinearLayout toolbar, shapes, commands;
+ private boolean open,registered; private FrameLayout embedded; private final Handler ui=new Handler(Looper.getMainLooper());
+ private final BroadcastReceiver sleep=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){close(true);}};
+ private final Runnable expire=()->close(true);
+ private final TextView hint;
+ private Button rect,oval,lasso;
+ LiveSelectOverlay(Context s,Action a){
+  service=s;action=a;manager=s.getSystemService(WindowManager.class);
+  root=new FrameLayout(s);root.setBackgroundColor(Color.TRANSPARENT);
+  canvas=new Draw(s);root.addView(canvas,new FrameLayout.LayoutParams(-1,-1));
+  toolbar=new LinearLayout(s);toolbar.setOrientation(1);toolbar.setPadding(dp(6),dp(4),dp(6),dp(4));
+  GradientDrawable bg=new GradientDrawable();bg.setColor(0xee172531);bg.setCornerRadius(dp(22));bg.setStroke(dp(1),0xff5ae3d2);toolbar.setBackground(bg);toolbar.setElevation(dp(6));
+  hint=new TextView(s);hint.setGravity(Gravity.CENTER);hint.setTextSize(11);hint.setTextColor(0xffdcfff9);hint.setText("Draw over the live screen");toolbar.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+  shapes=new LinearLayout(s);shapes.setGravity(Gravity.CENTER);
+  rect=button(shapes,"▭ Rect","Rectangle selection",()->mode(SmartSelectShape.RECT));oval=button(shapes,"◯ Oval","Oval selection",()->mode(SmartSelectShape.OVAL));lasso=button(shapes,"✎ Lasso","Freehand lasso selection",()->mode(SmartSelectShape.LASSO));
+  toolbar.addView(shapes,new LinearLayout.LayoutParams(-1,-2));
+  commands=new LinearLayout(s);commands.setGravity(Gravity.CENTER);
+  button(commands,"Text","Select live text",()->submit(true));button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));
+  toolbar.addView(commands,new LinearLayout.LayoutParams(-1,-2));
+  FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);bp.topMargin=dp(38);bp.leftMargin=bp.rightMargin=dp(4);root.addView(toolbar,bp);mode(SmartSelectShape.RECT);
+ }
+ private int dp(float v){return Math.round(v*service.getResources().getDisplayMetrics().density);}
+ private Button button(LinearLayout row,String label,String desc,Runnable act){
+  Button b=new Button(service);b.setText(label);b.setContentDescription(desc);b.setTextColor(Color.WHITE);b.setTextSize(12);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(38));b.setMinimumHeight(dp(38));b.setPadding(dp(7),0,dp(7),0);
+  b.setBackgroundColor(Color.TRANSPARENT);b.setOnClickListener(v->act.run());row.addView(b,new LinearLayout.LayoutParams(-2,dp(38)));return b;
+ }
+ private void mode(int m){canvas.mode=m;canvas.reset();rect.setTextColor(m==0?0xff55ffe0:Color.WHITE);oval.setTextColor(m==1?0xff55ffe0:Color.WHITE);lasso.setTextColor(m==2?0xff55ffe0:Color.WHITE);hint.setText(m==2?"Draw a freehand enclosure":"Drag a region · adjust corner handles");}
+ void showInActivity(FrameLayout parent){embedded=parent;parent.addView(root,new FrameLayout.LayoutParams(-1,-1));open=true;watch();}
+ void show(){
+  WindowManager.LayoutParams p=new WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
+  p.gravity=Gravity.TOP|Gravity.LEFT;p.setTitle("Smart Select live screen");
+  // Protect only our overlay unless the user opted in to result screenshots.
+  if(!service.getSharedPreferences("smart_select_settings",Context.MODE_PRIVATE).getBoolean("allow_result_screenshots",false))p.flags|=WindowManager.LayoutParams.FLAG_SECURE;
+  if(Build.VERSION.SDK_INT>=28)p.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+  manager.addView(root,p);open=true;watch();
+ }
+ private void watch(){
+  if(Build.VERSION.SDK_INT>=33)service.registerReceiver(sleep,new IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED);else service.registerReceiver(sleep,new IntentFilter(Intent.ACTION_SCREEN_OFF));
+  registered=true;ui.postDelayed(expire,120000);
+ }
+ boolean isOpen(){return open;}
+ void close(boolean notify){
+  try{if(open){if(embedded!=null)embedded.removeView(root);else manager.removeViewImmediate(root);}}catch(RuntimeException ignored){}finally{open=false;}
+  ui.removeCallbacksAndMessages(null);
+  if(registered){registered=false;try{service.unregisterReceiver(sleep);}catch(RuntimeException ignored){}}
+  if(notify)action.dismissed();
+ }
+ private void submit(boolean text){
+  if(!open)return;
+  if(canvas.path.isEmpty()||canvas.box.width()<dp(5)||canvas.box.height()<dp(5)){hint.setText("Draw a region first");return;}
+  Path screen=new Path(canvas.path);int[] loc=new int[2];canvas.getLocationOnScreen(loc);screen.offset(loc[0],loc[1]);SmartSelectShape shape=new SmartSelectShape(screen);
+  close(false);action.selected(shape,text);
+ }
+ private void positionToolbar(){
+  // Float away from the selected content; allow access to the whole display.
+  FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)toolbar.getLayoutParams();
+  boolean top=canvas.box.centerY()>canvas.getHeight()*.5f;
+  int next=(top?Gravity.TOP:Gravity.BOTTOM)|Gravity.CENTER_HORIZONTAL;
+  if(lp.gravity!=next){lp.gravity=next;lp.topMargin=lp.bottomMargin=dp(38);toolbar.setLayoutParams(lp);}
+ }
+ private final class Draw extends View{
+  final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final Path path=new Path();
+  final RectF box=new RectF();int mode,lastDrag=-1;float x0,y0,lastX,lastY;boolean done;
+  Draw(Context c){super(c);setContentDescription("Live screen region selector. Draw a rectangle, oval or freehand lasso. Drag inside to move; use corner handles to resize.");setFocusable(true);}
+  void reset(){path.reset();box.setEmpty();done=false;invalidate();}
+  private void buildRect(float x,float y){box.set(Math.min(x0,x),Math.min(y0,y),Math.max(x0,x),Math.max(y0,y));shape();}
+  private void shape(){path.reset();if(mode==SmartSelectShape.OVAL)path.addOval(box,Path.Direction.CW);else path.addRect(box,Path.Direction.CW);}
+  private boolean near(float x,float y,float bx,float by){return Math.abs(x-bx)<dp(22)&&Math.abs(y-by)<dp(22);}
+  @Override protected void onDraw(Canvas c){
+   if(path.isEmpty())return;
+   c.save();c.clipOutPath(path);c.drawColor(0x80000000);c.restore();
+   paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff50ffe1);paint.setStrokeWidth(dp(2));c.drawPath(path,paint);
+   if(done){paint.setStyle(Paint.Style.FILL);for(float x:new float[]{box.left,box.right})for(float y:new float[]{box.top,box.bottom}){paint.setColor(Color.WHITE);c.drawCircle(x,y,dp(6),paint);paint.setColor(0xff0b827e);c.drawCircle(x,y,dp(3),paint);}}
+  }
+  @Override public boolean onTouchEvent(MotionEvent e){
+   float x=Math.max(0,Math.min(getWidth(),e.getX())),y=Math.max(0,Math.min(getHeight(),e.getY()));
+   switch(e.getActionMasked()){
+    case MotionEvent.ACTION_DOWN:
+     lastDrag=-1;if(done){if(near(x,y,box.left,box.top))lastDrag=1;else if(near(x,y,box.right,box.top))lastDrag=2;else if(near(x,y,box.left,box.bottom))lastDrag=3;else if(near(x,y,box.right,box.bottom))lastDrag=4;else if(box.contains(x,y))lastDrag=5;}
+     if(lastDrag<0){done=false;lastDrag=0;x0=x;y0=y;path.reset();box.set(x,y,x,y);if(mode==SmartSelectShape.LASSO)path.moveTo(x,y);}
+     lastX=x;lastY=y;return true;
+    case MotionEvent.ACTION_MOVE:
+     if(lastDrag==0){if(mode==SmartSelectShape.LASSO){path.lineTo(x,y);path.computeBounds(box,true);}else buildRect(x,y);}
+     else if(lastDrag==5){float dx=Math.max(-box.left,Math.min(getWidth()-box.right,x-lastX)),dy=Math.max(-box.top,Math.min(getHeight()-box.bottom,y-lastY));path.offset(dx,dy);box.offset(dx,dy);}
+     else if(lastDrag>0){
+      RectF old=new RectF(box),next=new RectF(box);float min=dp(8);
+      if(lastDrag==1||lastDrag==3)next.left=Math.min(x,next.right-min);else next.right=Math.max(x,next.left+min);
+      if(lastDrag==1||lastDrag==2)next.top=Math.min(y,next.bottom-min);else next.bottom=Math.max(y,next.top+min);
+      Matrix m=new Matrix();m.setRectToRect(old,next,Matrix.ScaleToFit.FILL);path.transform(m);box.set(next);
+     }
+     lastX=x;lastY=y;invalidate();return true;
+    case MotionEvent.ACTION_UP:
+     if(lastDrag==0&&mode==SmartSelectShape.LASSO){path.lineTo(x,y);path.close();path.computeBounds(box,true);}
+     if(box.width()<dp(5)||box.height()<dp(5)){reset();return true;}
+     done=true;positionToolbar();invalidate();performClick();return true;
+    case MotionEvent.ACTION_CANCEL:return true;
+   }return true;
+  }
+  @Override public boolean performClick(){super.performClick();return true;}
+ }
+}
