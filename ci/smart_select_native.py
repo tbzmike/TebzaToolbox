@@ -148,7 +148,7 @@ find('Captured selected region only');click('Close',True)
 # True native text selection: no screenshot/result editor, tap actual word
 # on the resumed app, see the highlight/handles, then copy a subset.
 def live_text_ready():
- w,h,d=display();rawtap(w/2-42*d,114*d);time.sleep(2.5)
+ w,h,d=display();time.sleep(.9);rawtap(w/2-42*d,114*d);time.sleep(4.8)
  assert 'Smart Select live screen' in sh('dumpsys','window','windows')
  return w,h,d
 def highlight(w,h,name='live-text-highlight.png'):
@@ -183,8 +183,17 @@ rawtap(w/2+42*d,114*d);time.sleep(1)
 assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
 rawtap(.5*w,.89*h);find('CLIP: TEBZA TEST',exact=True)
 print('ACTUAL SELECTED SOURCE TEXT CHANGED / STALE COPY REFUSED / PRIOR CLIPBOARD RETAINED PASS',flush=True)
-time.sleep(2);source();exact();overlay();w,h,d=live_text_ready();rawtap(.29*w,.48*h);time.sleep(.3)
-rawtap(w/2-11*d,114*d)
+time.sleep(2);source();exact();overlay();w,h,d=live_text_ready()
+# Verify the *actual* native Text mode/word highlight before Share.
+# A freshly shown overlay can render before Text indexing has finished.
+for attempt in range(3):
+ rawtap(.29*w,.48*h);time.sleep(.6)
+ pic=screen();center=pic.crop((int(.07*w),int(.35*h),int(.94*w),int(.64*h)))
+ if sum(1 for r,g,b in center.getdata() if 100<r<180 and g>195 and b>175)>100:break
+ # Wait for the bounded native text eligibility/index check; do not tap another action.
+ time.sleep(1.2)
+else:raise AssertionError('Native live text highlight not available for direct Share')
+highlight(w,h,'live-text-share-selection.png');rawtap(w/2-11*d,114*d)
 deadline=time.monotonic()+20
 while time.monotonic()<deadline:
  if re.search(r'(ChooserActivity|ResolverActivity)',sh('dumpsys','activity','activities'),re.I):break

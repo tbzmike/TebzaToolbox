@@ -1,0 +1,47 @@
+name: Toolbox exact live words native retest
+on:
+  push:
+    branches: ['verify/toolbox-0.2.17-native-retry']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: smart-select-exact-payload
+          run-id: 52999034030
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          echo '80e33990695e6a200fade748d51c136eeac5ef416daed538541eb6790e7845a9 out/ready.apk' | sha256sum -c
+          echo '3ef2852a8089602a723527000b6ff631aa44aa7479a97023c32fd03a60092498 out/TebzaToolbox.apk' | sha256sum -c
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: bash ci/run-smart-select.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smart-select-words-retry-${{ matrix.api }}
+          path: runtime/
