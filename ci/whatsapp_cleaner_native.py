@@ -104,7 +104,12 @@ def fixture():
 def main():
  root,same=fixture();launch()
  # Cancellation must not scan or acquire grant.
- tap('Add account');tap('WhatsApp · Android/media/com.whatsapp/WhatsApp/Media');wait('Use this folder',30,True);sh('input','keyevent','4');wait('WhatsApp storage cleaner')
+ tap('Add account');tap('WhatsApp · Android/media/com.whatsapp/WhatsApp/Media');wait('Use this folder',30,True)
+ # Some Android picker versions go up a breadcrumb on Back instead of closing.
+ for _ in range(10):
+  if any(n.get('text')=='WhatsApp storage cleaner' for n in tree().iter('node')):break
+  sh('input','keyevent','4');time.sleep(.5)
+ wait('WhatsApp storage cleaner')
  add_account();add_account(True);scan()
  wait('2 granted media folders',20,True)
  if phase in ('scope','clean'):
