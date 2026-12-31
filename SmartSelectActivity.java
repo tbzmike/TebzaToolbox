@@ -27,18 +27,49 @@ public final class SmartSelectActivity extends Activity {
  private volatile boolean active,destroyed; private boolean external,waitingProjection,waitingConsent;
  private long deadline;
  private Bitmap screenshot;
+ private boolean finalSelection; private LiveSelectOverlay projectionOverlay;
+ private SmartSelectShape projectionShape;private int projectionWidth,projectionHeight;private boolean projectionText;
  private CropView view; private FrameLayout frame;
  private LinearLayout page; private TextView status;
  private EditText text;
  private WebView ocr; private volatile byte[] ocrImage;
  private byte[] pendingSave; private String pendingSaveKind;
  private SmartSelectService requestedService;
+ // Ephemeral, one-use result handoff from our own authorized service. No
+ // screen data in an Intent or persistent storage, unpredictable token.
+ private static final class Pending {final String nonce;final Bitmap image;final String text;final boolean ocr;Pending(String n,Bitmap i,String t,boolean o){nonce=n;image=i;text=t;ocr=o;}}
+ private static Pending pending;
+ private static final String RESULT_TOKEN="smart_select_internal_result";
+ static void showSelection(Context c,Bitmap image,String text,boolean ocr){
+  if(pending!=null&&pending.image!=null)pending.image.recycle();
+  String nonce=java.util.UUID.randomUUID().toString();pending=new Pending(nonce,image,text,ocr);
+  new Handler(Looper.getMainLooper()).postDelayed(()->{if(pending!=null&&nonce.equals(pending.nonce)){if(pending.image!=null)pending.image.recycle();pending=null;}},12000);
+  try{c.startActivity(new Intent(c,SmartSelectActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(RESULT_TOKEN,nonce));}
+  catch(RuntimeException e){if(pending!=null&&nonce.equals(pending.nonce)){if(pending.image!=null)pending.image.recycle();pending=null;}}
+ }
+ private boolean takeResult(Intent i){
+  Pending p=pending;
+  if(i==null||p==null||!p.nonce.equals(i.getStringExtra(RESULT_TOKEN)))return false;
+  pending=null;finalSelection=true;current=new WeakReference<>(this);session=++nextToken;interactive();
+  if(p.text!=null){liveTextResult(p.text);return true;}
+  screenshot=p.image;finalReview(p.ocr);return true;
+ }
+
  static boolean isRoute(Intent i){return i!=null&&(ROUTE.equals(i.getDataString())||(i.getComponent()!=null&&i.getComponent().getClassName().endsWith(".tool.select_text_on_screen")));}
  static boolean isPending(long token){SmartSelectActivity a=current.get();return a!=null&&!a.destroyed&&a.active&&a.waitingProjection&&a.session==token;}
  static void projectionResult(long token,Bitmap bitmap,String error){
   SmartSelectActivity a=current.get();
   if(a==null||!isPending(token)){if(bitmap!=null)bitmap.recycle();return;}
-  a.waitingProjection=false;a.receive(bitmap,error);
+  a.waitingProjection=false;
+  if(bitmap==null||a.projectionShape==null){if(bitmap!=null)bitmap.recycle();a.prompt(error==null?"Capture unavailable.":error,false);return;}
+  try{
+   Path path=new Path(a.projectionShape.path);Matrix scale=new Matrix();scale.setScale((float)bitmap.getWidth()/a.projectionWidth,(float)bitmap.getHeight()/a.projectionHeight);path.transform(scale);
+   Bitmap selected=new SmartSelectShape(path).crop(bitmap,new Rect(0,0,bitmap.getWidth(),bitmap.getHeight()));
+   if(SmartSelectService.blank(selected)){selected.recycle();a.prompt("Blank or protected screen. No capture available.",false);return;}
+   a.screenshot=selected;a.finalSelection=true;a.finalReview(a.projectionText);
+  }catch(Exception e){a.prompt("The screen geometry changed. Select again.",false);}
+  finally{bitmap.recycle();a.projectionShape=null;}
+
  }
  @Override public void onCreate(Bundle state){
   super.onCreate(state);SmartSelectProvider.cleanup(this);
@@ -47,14 +78,14 @@ public final class SmartSelectActivity extends Activity {
   getWindow().setBackgroundDrawableResource(android.R.color.transparent);
   frame=new FrameLayout(this);frame.setBackgroundColor(Color.TRANSPARENT);setContentView(frame);
   if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
-  startSession();
+  if(!takeResult(getIntent()))startSession();
  }
  @Override protected void onNewIntent(Intent i){
-  super.onNewIntent(i);setIntent(i);clearCapture();startSession();
+  super.onNewIntent(i);setIntent(i);clearCapture();if(!takeResult(i))startSession();
  }
  private void startSession(){
   current=new WeakReference<>(this);session=++nextToken;deadline=SystemClock.uptimeMillis()+2200;
-  waitingProjection=false;waitingConsent=false;external=false;transparent();
+  waitingProjection=false;waitingConsent=false;external=false;finalSelection=false;transparent();
   main.postDelayed(this::waitForService,80);
  }
  private static final String RESULT_SCREENSHOT="allow_result_screenshots";
@@ -84,20 +115,9 @@ public final class SmartSelectActivity extends Activity {
   prompt("Enable Smart Select once in Android Accessibility. Return to the desired app and launch this shortcut again. EdgeSwitch can restore authorization after a thaw if you have opted in. Or use the Android screen sharing option below.",true);
  }
  private void request(SmartSelectService service){
-  requestedService=service;long token=session;
-  service.request((b,e)->{
-   requestedService=null;
-   if(destroyed||session!=token||!active||isFinishing()){if(b!=null)b.recycle();return;}
-   receive(b,e);
-  });
-  // A revoked/disconnected accessibility service may not return its callback.
-  // Never leave an invisible, non-interactive capture Activity behind.
-  main.postDelayed(()->{
-   if(!destroyed&&active&&session==token&&requestedService==service){
-    requestedService=null;service.cancel();
-    prompt("Accessibility disconnected or capture timed out. Return to the visible app and try again.",false);
-   }
-  },6500);
+  // Hand off to accessibility overlay; finish our transparent launch task
+  // so the real source resumes and remains live while drawing.
+  service.beginLive();finish();
  }
  private void receive(Bitmap image,String problem){
   if(image==null){prompt(problem==null?"Capture unavailable.":problem,false);return;}
@@ -143,9 +163,20 @@ public final class SmartSelectActivity extends Activity {
   page.addView(button("Capture with Android screen sharing",()->{
    new AlertDialog.Builder(this).setTitle("Capture one visible screen?")
     .setMessage("Android will ask for permission to capture the current display. Smart Select stops screen sharing after one screenshot. Protected apps stay blank. Avoid selecting private or password content.")
-    .setPositiveButton("Continue",(d,w)->projectionConsent()).setNegativeButton("Cancel",null).show();
+    .setPositiveButton("Continue",(d,w)->prepareProjectionSelection()).setNegativeButton("Cancel",null).show();
   }));
   page.addView(button("Close",this::finish));
+ }
+ private void prepareProjectionSelection(){
+  // System sharing is fallback only; draw the live region before asking
+  // Android for the one-shot screen capture consent.
+  transparent();interactive();protectOwnResult(getWindow());projectionOverlay=new LiveSelectOverlay(this,new LiveSelectOverlay.Action(){
+   public void dismissed(){projectionOverlay=null;finish();}
+   public void selected(SmartSelectShape shape,boolean text){
+    projectionOverlay=null;projectionShape=shape;projectionText=text;
+    android.util.DisplayMetrics m=new android.util.DisplayMetrics();getWindowManager().getDefaultDisplay().getRealMetrics(m);projectionWidth=m.widthPixels;projectionHeight=m.heightPixels;projectionConsent();
+   }
+  });projectionOverlay.showInActivity(frame);
  }
  private void projectionConsent(){
   if(getSystemService(KeyguardManager.class).isKeyguardLocked()){status.setText("Unlock your phone first.");return;}
@@ -177,6 +208,19 @@ public final class SmartSelectActivity extends Activity {
    }
   }
  }
+ private void finalReview(boolean ocrFallback){
+  base();status.setText(ocrFallback?"Text is not exposed by the source app. Use offline OCR for the selected region.":"Selected region · transparent pixels outside your shape");
+  ImageView image=new ImageView(this);image.setImageBitmap(screenshot);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Captured selected region only");page.addView(image,new LinearLayout.LayoutParams(-1,0,1));
+  row("Copy image",()->imageAction("copy"),"Share image",()->imageAction("share"));
+  row("Save PNG",()->imageAction("save"),"Offline OCR",this::readText);
+  page.addView(button("Close",this::finish));
+ }
+ private void liveTextResult(String value){
+  base();status.setText("Text selected from the live app. Edit or copy the highlighted selection.");
+  EditText edit=new EditText(this);edit.setText(value);edit.setTextColor(fg());edit.setTextIsSelectable(true);edit.setSelectAllOnFocus(true);page.addView(edit,new LinearLayout.LayoutParams(-1,0,1));
+  row("Copy text",()->{getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Smart Select",edit.getText().toString()));message("Selected live text copied.");},"Share text",()->{external=true;try{startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,edit.getText().toString()),"Share selected text"));}catch(Exception ex){external=false;message("No share app available.");}});
+  row("Save text",()->saveBytes(edit.getText().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),"text/plain","txt","text"),"Close",this::finish);
+ }
  private void review(){
   base();status.setText("Drag around text or an image. Move the selection or resize using the four corner handles.");
   view=new CropView(screenshot);page.addView(view,new LinearLayout.LayoutParams(-1,0,1));
@@ -186,13 +230,14 @@ public final class SmartSelectActivity extends Activity {
  }
  private void message(String m){if(!destroyed&&status!=null)status.setText(m);}
  private Bitmap selected(){
+  if(finalSelection)return screenshot.copy(Bitmap.Config.ARGB_8888,false);
   int[] box=view.selection();
   Bitmap cropped=Bitmap.createBitmap(screenshot,box[0],box[1],box[2],box[3]);
   if(cropped==screenshot)cropped=screenshot.copy(Bitmap.Config.ARGB_8888,false);
   return cropped;
  }
  private void imageAction(String action){
-  if(screenshot==null||view==null||view.destination.isEmpty()||waitingProjection)return;
+  if(screenshot==null||(!finalSelection&&(view==null||view.destination.isEmpty()))||waitingProjection)return;
   cancelOcr();int request=++job;Bitmap crop=selected();message("Preparing selected image…");
   new Thread(()->{
    try{
@@ -226,7 +271,7 @@ public final class SmartSelectActivity extends Activity {
   catch(Exception e){external=false;pendingSave=null;pendingSaveKind=null;message("No file picker is available.");}
  }
  private void readText(){
-  if(screenshot==null||view==null||view.destination.isEmpty())return;
+  if(screenshot==null||(!finalSelection&&(view==null||view.destination.isEmpty())))return;
   cancelOcr();int request=++job;Bitmap crop=selected();message("Preparing offline English OCR…");
   new Thread(()->{
    try{ByteArrayOutputStream bytes=new ByteArrayOutputStream();
@@ -283,7 +328,7 @@ public final class SmartSelectActivity extends Activity {
   job++;ocrImage=null;if(ocr!=null){ocr.stopLoading();ocr.removeJavascriptInterface("Result");frame.removeView(ocr);ocr.destroy();ocr=null;}
  }
  private void clearCapture(){
-  main.removeCallbacksAndMessages(null);cancelOcr();if(requestedService!=null){requestedService.cancel();requestedService=null;}
+  main.removeCallbacksAndMessages(null);cancelOcr();if(projectionOverlay!=null){projectionOverlay.close(false);projectionOverlay=null;}projectionShape=null;if(requestedService!=null){requestedService.cancel();requestedService=null;}
   if(waitingProjection){waitingProjection=false;stopService(new Intent(this,SmartSelectProjection.class));}
   if(view!=null){view.image=null;view=null;}if(screenshot!=null){screenshot.recycle();screenshot=null;}
   text=null;pendingSave=null;pendingSaveKind=null;

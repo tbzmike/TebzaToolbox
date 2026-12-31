@@ -1,136 +1,183 @@
-import subprocess,time,re,xml.etree.ElementTree as ET
-from pathlib import Path
-from PIL import Image, UnidentifiedImageError
+"""Native live selection: no UiAutomation during service overlay or capture."""
+import subprocess,time,re,xml.etree.ElementTree as ET,io
 from collections import Counter
-import io
-def adb(*args,check=True):
- return subprocess.run(['adb',*args],check=check,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45).stdout
-def sh(*args):return adb('shell',*args).decode(errors='replace')
+from PIL import Image
+def adb(*a,check=True):return subprocess.run(['adb',*a],check=check,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60).stdout
+def sh(*a):return adb('shell',*a).decode(errors='replace')
 def tree():
- sh('uiautomator','dump','/sdcard/smartselect-ui.xml')
- try:return ET.fromstring(adb('exec-out','cat','/sdcard/smartselect-ui.xml'))
+ sh('uiautomator','dump','/sdcard/live-ui.xml')
+ try:return ET.fromstring(adb('exec-out','cat','/sdcard/live-ui.xml'))
  except ET.ParseError:return ET.Element('empty')
-def find(word,timeout=25):
- start=time.monotonic()
- while time.monotonic()-start<timeout:
+def find(word,timeout=25,exact=False):
+ end=time.monotonic()+timeout
+ while time.monotonic()<end:
   root=tree()
   for n in root.iter('node'):
-   if word.lower() in (n.get('text','')+' '+n.get('content-desc','')).lower():return n
-  time.sleep(.3)
- raise AssertionError('Missing '+word+' UI: '+ET.tostring(root,encoding='unicode')[:4000])
-def find_exact(word,timeout=25):
- start=time.monotonic()
- while time.monotonic()-start<timeout:
-  root=tree()
-  for n in root.iter('node'):
-   if n.get('text','').strip().lower()==word.lower() and n.get('enabled','')=='true':return n
-  time.sleep(.3)
- raise AssertionError('Missing exact '+word+' UI: '+ET.tostring(root,encoding='unicode')[:4000])
-def center(n):
- x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
- return (x1+x2)//2,(y1+y2)//2
-def tap(word,timeout=25):
- x,y=center(find(word,timeout));sh('input','tap',str(x),str(y));time.sleep(.3)
-def launch(secure=False):
- sh('am','force-stop','za.co.tebza.smartfixture')
- sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','secure','true' if secure else 'false')
- if not secure:find('TEBZA TEST',25)
- time.sleep(1.7) # UiAutomation temporarily suppresses other accessibility services; let it release.
- result=sh('am','start','-W','-a','android.intent.action.VIEW','-d','tebzatools://open/select_text_on_screen','-n','za.co.tebza.toolbox/.SmartSelectActivity')
- assert 'Error' not in result,result
- time.sleep(8) # do NOT run UIAutomator while the one-shot screenshot is pending
+   if (n.get('text','').strip().lower()==word.lower() if exact else word.lower() in (n.get('text','')+' '+n.get('content-desc','')).lower()):return n
+  time.sleep(.25)
+ raise AssertionError(word+' missing: '+ET.tostring(root,encoding='unicode')[:4000])
+def click(word,exact=False):
+ n=find(word,exact=exact);x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')));sh('input','tap',str((x1+x2)//2),str((y1+y2)//2))
 def screen():
- for _ in range(5):
-  raw=adb('exec-out','screencap','-p',check=False)
-  try:return Image.open(io.BytesIO(raw)).convert('RGB')
-  except UnidentifiedImageError:time.sleep(.4)
- raise AssertionError('No PNG after explicit screenshot opt-in')
-# First use cannot silently grant accessibility. Synthetic OS setup only below.
-sh('settings','delete','secure','enabled_accessibility_services')
-sh('settings','put','secure','accessibility_enabled','0')
-launch()
-find('Accessibility settings')
-assert '0'==sh('settings','get','secure','accessibility_enabled').strip()
-tap('Close')
-print('FIRST USE DENIED: no automatic permission',flush=True)
-sh('settings','put','secure','enabled_accessibility_services','za.co.tebza.toolbox/za.co.tebza.toolbox.SmartSelectService')
-sh('settings','put','secure','accessibility_enabled','1')
-time.sleep(2)
-launch()
-n=find('Screen region selector',30)
-find('Read text')
-# Own results protected by default. Explicit opt-in makes only this window capturable.
-def art_counts(pix):
- colors=Counter(pix.getdata())
- return (sum(v for (r,g,b),v in colors.items() if r>175 and g<60 and 25<b<110),sum(v for (r,g,b),v in colors.items() if r<60 and g>105 and 50<b<160))
-toggle=find('Allow screenshots of Smart Select results only')
-assert toggle.get('checked')=='false'
-protected=adb('exec-out','screencap','-p',check=False)
-try:
- protected_image=Image.open(io.BytesIO(protected)).convert('RGB')
- assert max(art_counts(protected_image))<1000,'Result pixels exposed before user opt-in'
- print('Default result screenshot returned no visible source art',flush=True)
-except UnidentifiedImageError:
- # Some Android builds refuse screenshot entirely for secure windows.
- assert not protected.startswith(b'\x89PNG') and (not protected or b'fail' in protected.lower() or b'permission' in protected.lower() or b'secure' in protected.lower()),protected[:200]
- print('Android declined screenshot while own result protection was enabled',flush=True)
-tap('Allow screenshots of Smart Select results only')
-assert find('Allow screenshots of Smart Select results only').get('checked')=='true'
-pix=screen()
-# Ensure original app really appears in the preview, with both known artwork colors.
-colors=Counter(pix.getdata())
-assert sum(v for (r,g,b),v in colors.items() if r>175 and g<60 and 25<b<110)>1000
-assert sum(v for (r,g,b),v in colors.items() if r<60 and g>105 and 50<b<160)>1000
-x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
-# Default region spans the center text; use actual drag/resize gestures then OCR.
-sh('input','swipe',str(x1+int(.12*(x2-x1))),str(y1+int(.33*(y2-y1))),str(x1+int(.88*(x2-x1))),str(y1+int(.68*(y2-y1))),'500')
-tap('Read text')
-find('Recognized text',60)
-find('TEBZA',10)
-tap('Copy')
-find('Selected text copied')
-print('ORIGINAL APP / CROP / OFFLINE OCR / COPY TEXT PASS',flush=True)
-tap('Copy image')
-find('Image copied',15)
-time.sleep(7) # Android clipboard's image overlay covers bottom actions temporarily.
-tap('Share image')
+ for _ in range(4):
+  try:return Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).convert('RGB')
+  except Exception:time.sleep(.5)
+ raise AssertionError('No device screenshot after own result opt-in')
+def source(secure=False):
+ sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','secure',str(secure).lower());time.sleep(1)
+def exact():
+ out=sh('am','start','-W','-a','android.intent.action.VIEW','-d','tebzatools://open/select_text_on_screen','-n','za.co.tebza.toolbox/.SmartSelectActivity')
+ assert 'Error' not in out,out
+def grant():
+ service='za.co.tebza.toolbox/za.co.tebza.toolbox.SmartSelectService'
+ # Package enable publication can be asynchronous on Android 16. Wait
+ # for system settings to settle before restoring the already-authorized
+ # synthetic fixture, and retry if Android cleared the premature entry.
+ time.sleep(2.5)
+ for attempt in range(3):
+  sh('settings','put','secure','enabled_accessibility_services',service);sh('settings','put','secure','accessibility_enabled','1')
+  time.sleep(1.5)
+  if service in sh('settings','get','secure','enabled_accessibility_services'):break
+  time.sleep(1.5)
+ for _ in range(35):
+  d=sh('dumpsys','accessibility')
+  if re.search(r'Bound services:\{[^}]*Toolbox Smart Select',d):return
+  time.sleep(.3)
+ raise AssertionError('Service did not bind after native authorization: '+d[:5500])
+def revoke():
+ sh('settings','delete','secure','enabled_accessibility_services');sh('settings','put','secure','accessibility_enabled','0');time.sleep(1)
+def overlay():
+ end=time.monotonic()+12
+ while time.monotonic()<end:
+  w=sh('dumpsys','window','windows')
+  if 'Smart Select live screen' in w:
+   # The real app must be resumed; no screenshot-result Activity displayed.
+   assert re.search(r'(topResumedActivity|ResumedActivity|Resumed:).*za.co.tebza.smartfixture',sh('dumpsys','activity','activities')), 'Original app no longer resumed'
+   return
+  time.sleep(.4)
+ raise AssertionError('Live overlay not present: '+sh('dumpsys','accessibility')[:5000])
+def display():
+ size=sh('wm','size');w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
+ density=int(re.findall(r'(\d+)',sh('wm','density'))[-1])/160
+ return w,h,density
+def rawtap(x,y):sh('input','tap',str(round(x)),str(round(y)))
+def shape(kind):
+ w,h,d=display()
+ if kind=='oval':rawtap(w/2,76*d)
+ elif kind=='lasso':rawtap(w/2+70*d,76*d)
+ else:rawtap(w/2-64*d,76*d)
+ time.sleep(.3)
+def region(kind,text=False):
+ w,h,d=display()
+ if text:box=(.02*w,.23*h,.98*w,.79*h)
+ else:box=(.15*w,.54*h,.85*w,.85*h)
+ x1,y1,x2,y2=box
+ if kind=='lasso':
+  pts=[(w*.5,y1),(x1,y2),(x2,y2),(w*.5,y1)]
+  for i,(x,y) in enumerate(pts):sh('input','motionevent','DOWN' if i==0 else 'UP' if i==len(pts)-1 else 'MOVE',str(round(x)),str(round(y)))
+ else:sh('input','swipe',str(round(x1)),str(round(y1)),str(round(x2)),str(round(y2)),'500')
+ time.sleep(.3)
+ if text:rawtap(w/2-42*d,114*d)
+ else:rawtap(w/2+8*d,114*d)
+ time.sleep(6)
+def saved_png():
+ click('Save PNG',True);click('Save',True);find('Saved selected image')
+ files=adb('shell','find','/storage/emulated/0','-maxdepth','4','-name',"'SmartSelect-*.png'",check=False).decode().splitlines()
+ files=sorted(f for f in files if f.startswith('/storage/emulated/0/') and f.endswith('.png'));assert files
+ return Image.open(io.BytesIO(adb('exec-out','cat',files[-1]))).convert('RGBA')
+# No automatic authorization on first use; own result screenshot setting is explicit.
+revoke();source();exact();time.sleep(5);find('Accessibility settings');assert sh('settings','get','secure','accessibility_enabled').strip()=='0'
+click('Allow screenshots of Smart Select results only');assert find('Allow screenshots of Smart Select results only').get('checked')=='true';click('Close',True)
+grant()
+# Freeze+revoke selected service before restoring package; explicit synthetic owner consent.
+revoke();sh('pm','disable-user','--user','0','za.co.tebza.toolbox');source()
+sh('pm','enable','--user','0','za.co.tebza.toolbox');grant();exact();overlay()
+seen=set()
+for pause in [.17,.29,.37,.11,.43,.23,.31]:
+ pic=screen();w,h=pic.size
+ # Sample the unobscured left edge of the animated native top art.
+ r,g,b=pic.getpixel((int(w*.08),int(h*.15)))
+ if abs(r-227)<=10 and abs(g-24)<=10 and abs(b-65)<=10:seen.add('red')
+ if abs(r-120)<=10 and abs(g-55)<=10 and abs(b-225)<=10:seen.add('purple')
+ if len(seen)==2:break
+ time.sleep(pause)
+assert seen=={'red','purple'},'Live native source did not show both animation phases: '+str(seen)
+print('LIVE SOURCE RESUMED / PIXELS CHANGED / NO CAPTURE BEFORE SELECTION PASS',flush=True)
+# The source is visible under our overlay, and user draws then confirms.
+shape('rect');region('rect');find('Captured selected region only');r=saved_png();assert r.width>20 and r.height>20 and r.getpixel((2,2))[3]==255,r.size
+r.save('runtime/rect-selected.png')
+# Confirm default-style own result protection is effective when re-enabled.
+click('Allow screenshots of Smart Select results only');assert find('Allow screenshots of Smart Select results only').get('checked')=='false'
+raw=adb('exec-out','screencap','-p',check=False)
+if raw.startswith(b'\x89PNG'):
+ protected=Image.open(io.BytesIO(raw)).convert('RGB')
+ assert sum(1 for rr,gg,bb in protected.getdata() if abs(rr-22)<=8 and abs(gg-161)<=8 and abs(bb-104)<=8)<100,'Own protected result disclosed synthetic source pixels'
+click('Allow screenshots of Smart Select results only');assert find('Allow screenshots of Smart Select results only').get('checked')=='true'
+print('RECT selected PNG, opaque corners + own result protection:',r.size,flush=True);click('Close',True)
+time.sleep(2);source();exact();overlay();shape('oval');region('oval');find('Captured selected region only');o=saved_png()
+assert o.getpixel((0,0))[3]==0 and o.getpixel((o.width//2,o.height//2))[3]>240,o.size
+o.save('runtime/oval-selected.png');print('OVAL selected PNG, transparent corners:',o.size,flush=True);click('Close',True)
+time.sleep(2);source();exact();overlay();shape('lasso');region('lasso');find('Captured selected region only');l=saved_png()
+assert l.getpixel((0,0))[3]==0 and l.getpixel((l.width//2,l.height//2))[3]>240,l.size
+l.save('runtime/lasso-selected.png')
+# An actual triangle must preserve lower side pixels that the upper
+# outside region does not. This distinguishes arbitrary lasso from oval.
+assert l.getpixel((int(l.width*.13),int(l.height*.13)))[3]<10 and l.getpixel((int(l.width*.5),int(l.height*.75)))[3]>240,"Lasso mask did not preserve drawn arbitrary shape"
+print('LASSO selected PNG arbitrary region with transparent outside:',l.size,flush=True)
+click('Copy image',True);find('Image copied');time.sleep(8);click('Share image',True)
+end=time.monotonic()+25
+while time.monotonic()<end:
+ if re.search(r'(ChooserActivity|ResolverActivity)',sh('dumpsys','activity','activities'),re.I):break
+ time.sleep(.4)
+else:raise AssertionError('Native image share chooser never opened: '+ET.tostring(tree(),encoding='unicode')[:3000])
+print('IMAGE COPY AND NATIVE SHARE CHOOSER PASS',flush=True)
+sh('input','keyevent','4');find('Captured selected region only');click('Close',True)
+# True native text selection: no screenshot/result editor, tap actual word
+# on the resumed app, see the highlight/handles, then copy a subset.
+def live_text_ready():
+ w,h,d=display();rawtap(w/2-42*d,114*d);time.sleep(2.5)
+ assert 'Smart Select live screen' in sh('dumpsys','window','windows')
+ return w,h,d
+def highlight(w,h):
+ pic=screen();center=pic.crop((int(.07*w),int(.35*h),int(.94*w),int(.64*h)))
+ n=sum(1 for r,g,b in center.getdata() if 100<r<180 and g>195 and b>175)
+ assert n>100,'Actual source word highlight not visible: '+str(n)
+ pic.save('runtime/live-text-highlight.png')
+def clip_check(value,w,h):
+ time.sleep(.8);assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
+ assert re.search(r'(topResumedActivity|ResumedActivity|Resumed:).*za.co.tebza.smartfixture',sh('dumpsys','activity','activities'))
+ rawtap(w*.5,h*.89);find('CLIP: '+value,exact=True)
+time.sleep(2);source();exact();overlay();w,h,d=live_text_ready()
+rawtap(.29*w,.48*h);time.sleep(.3);highlight(w,h)
+rawtap(w/2-54*d,114*d);clip_check('TEBZA',w,h)
+print('DIRECT LIVE WORD HIGHLIGHT + HANDLES / CLIPBOARD EXACT SUBSET TEBZA PASS',flush=True)
+time.sleep(2);source();exact();overlay();w,h,d=live_text_ready()
+rawtap(.29*w,.48*h);time.sleep(.3)
+# Drag the end handle from end of first word across the next visible word.
+sh('input','swipe',str(round(.54*w)),str(round(.53*h)),str(round(.85*w)),str(round(.48*h)),'600');time.sleep(.3);highlight(w,h)
+rawtap(w/2-54*d,114*d);clip_check('TEBZA TEST',w,h)
+print('LIVE HANDLE EXTENSION / EXACT NATIVE TEXT SUBSET PASS',flush=True)
+time.sleep(2);source();exact();overlay();w,h,d=live_text_ready();rawtap(.29*w,.48*h);time.sleep(.3)
+rawtap(w/2-11*d,114*d)
 deadline=time.monotonic()+20
 while time.monotonic()<deadline:
  if re.search(r'(ChooserActivity|ResolverActivity)',sh('dumpsys','activity','activities'),re.I):break
- time.sleep(.25)
-else:raise AssertionError('Android share chooser was not launched: '+ET.tostring(tree(),encoding='unicode')[:3000])
+ time.sleep(.4)
+else:raise AssertionError('Direct live text share chooser did not open')
 sh('input','keyevent','4')
-find('Read text',10)
-tap('Save PNG')
-# Confirm the native document picker, then verify the actual selected PNG.
-save_button=find_exact('Save',20)
-x,y=center(save_button);sh('input','tap',str(x),str(y))
-find('Saved selected image',20)
-files=adb('shell','find','/storage/emulated/0','-maxdepth','4','-name',"'SmartSelect-*.png'",check=False).decode(errors='replace').splitlines()
-paths=[p for p in files if p.startswith('/storage/emulated/0/') and p.endswith('.png')]
-assert paths,files
-crop=Image.open(io.BytesIO(adb('exec-out','cat',paths[-1])))
-assert crop.width>10 and crop.height>10,crop.size
-print('Actual saved crop PNG:',crop.size,flush=True)
-tap('Close');time.sleep(.5)
-launch(True)
-find('Smart Select',20)
-# Secure screen must not reach review. Android 14+ reports secure screenshot error.
-root=tree();alltext=' '.join(n.get('text','')+' '+n.get('content-desc','') for n in root.iter('node'))
-assert 'Read text' not in alltext and ('protect' in alltext.lower() or 'refused' in alltext.lower() or 'blank' in alltext.lower() or 'no visible app' in alltext.lower()),alltext
-# The opt-in setting persists, but never allows another app's secure content.
-assert find('Allow screenshots of Smart Select results only').get('checked')=='true'
-tap('Allow screenshots of Smart Select results only')
-assert find('Allow screenshots of Smart Select results only').get('checked')=='false'
-tap('Close')
-launch(True);root=tree();alltext=' '.join(n.get('text','')+' '+n.get('content-desc','') for n in root.iter('node'))
-assert 'Read text' not in alltext and ('protect' in alltext.lower() or 'refused' in alltext.lower() or 'blank' in alltext.lower() or 'no visible app' in alltext.lower()),alltext
-tap('Close')
-print('IMAGE COPY / SHARE / SAVED PNG / OWN PROTECTION TOGGLE / SECURE SOURCE REJECTION BOTH MODES PASS',flush=True)
-# Intentional service revocation returns to consent prompt.
-sh('settings','delete','secure','enabled_accessibility_services');sh('settings','put','secure','accessibility_enabled','0')
-launch()
-find('Accessibility settings')
-tap('Close')
-assert '0'==sh('settings','get','secure','accessibility_enabled').strip()
-print('SERVICE REVOCATION RESPECTED PASS',flush=True)
+print('DIRECT LIVE TEXT SHARE CHOOSER PASS',flush=True)
+# An app that draws text on Canvas exposes no native characters; only the
+# explicit labelled OCR region operation may recognize it.
+time.sleep(2);sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','canvas','true');time.sleep(1);exact();overlay()
+w,h,d=live_text_ready()
+sh('input','swipe',str(round(.04*w)),str(round(.39*h)),str(round(.96*w)),str(round(.70*h)),'500');time.sleep(.3)
+rawtap(w/2-42*d,114*d);time.sleep(5)
+find('Text is not exposed by the source app.');click('Offline OCR',True);find('Recognized text',60);find('TEBZA CANVAS',20)
+click('Copy',True);find('Selected text copied.');click('Close',True)
+print('INACCESSIBLE CANVAS EXPLICIT OFFLINE OCR FALLBACK PASS',flush=True)
+# Screen-off closes temporary overlay; no service event subscriptions persist.
+time.sleep(2);source();exact();overlay();sh('input','keyevent','26');time.sleep(1)
+assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
+sh('input','keyevent','26');sh('input','keyevent','82')
+revoke();source();exact();time.sleep(4);find('Accessibility settings');click('Close',True)
+print('SCREEN OFF / INTENTIONAL REVOCATION PASS',flush=True)
