@@ -16,10 +16,26 @@ def tree():
  sh('uiautomator','dump','/data/local/tmp/wa-cleaner.xml',check=False)
  try:return ET.fromstring(adb('exec-out','cat','/data/local/tmp/wa-cleaner.xml',check=False))
  except ET.ParseError:return ET.Element('empty')
+def dismiss_pixel_launcher_anr(root):
+ # Disposable emulator only. Recover precisely the observed system dialog;
+ # never dismiss unrelated app/system errors or alter product behavior.
+ nodes=list(root.iter('node'))
+ title=next((n for n in nodes if n.get('package')=='android' and n.get('text')=="Pixel Launcher isn't responding"),None)
+ if title is None:return False
+ button=next((n for n in nodes if n.get('package')=='android' and n.get('text')=='Close app' and n.get('enabled')=='true'),None)
+ if button is None:raise AssertionError('Pixel Launcher ANR without exact Close app control')
+ x,y=pos(button);sh('input','tap',str(x),str(y));time.sleep(.8)
+ print('FIXTURE_RECOVERY: closed observed Pixel Launcher ANR on synthetic emulator',flush=True)
+ return True
 def node(word,timeout=25,contains=False):
- deadline=time.monotonic()+timeout
+ deadline=time.monotonic()+timeout;launcher_recoveries=0
  while True:
   root=tree()
+  if dismiss_pixel_launcher_anr(root):
+   launcher_recoveries+=1
+   if launcher_recoveries>3 or time.monotonic()>deadline:raise AssertionError('Repeated Pixel Launcher ANRs: emulator fixture unavailable')
+   if word=='WhatsApp storage cleaner':sh('am','start','-W','-a','android.intent.action.VIEW','-d','tebzatools://open/whatsapp_storage_cleaner','-n',PKG+'/.WhatsAppCleanerActivity')
+   continue
   for n in root.iter('node'):
    if n.get('class')=='android.widget.EditText' and word!='Search WhatsApp media':continue
    s=[n.get('text',''),n.get('content-desc','')]
@@ -33,6 +49,11 @@ def tap(word,timeout=25,contains=False):
  x,y=pos(node(word,timeout,contains));sh('input','tap',str(x),str(y));time.sleep(.25)
 def wait(word,timeout=25,contains=False):return node(word,timeout,contains)
 def launch():
+ deadline=time.monotonic()+60
+ while sh('getprop','sys.boot_completed').strip()!='1':
+  if time.monotonic()>deadline:raise AssertionError('Android boot did not complete')
+  time.sleep(1)
+ dismiss_pixel_launcher_anr(tree())
  sh('am','start','-W','-a','android.intent.action.VIEW','-d','tebzatools://open/whatsapp_storage_cleaner','-n',PKG+'/.WhatsAppCleanerActivity')
  wait('WhatsApp storage cleaner')
 def has(path):return sh('test','-f',repr(path),';','echo','$?',check=False).strip().splitlines()[-1]=='0'
@@ -101,8 +122,8 @@ def fixture():
  for i,o in enumerate(objs,1):offset.append(len(pdf));pdf+=f"{i} 0 obj\n".encode()+o+b"\nendobj\n"
  start=len(pdf);pdf+=b"xref\n0 5\n0000000000 65535 f \n"+b"".join(f"{p:010d} 00000 n \n".encode() for p in offset)+b"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n"+str(start).encode()+b"\n%%EOF\n"
  (root/'sample.pdf').write_bytes(pdf);push(root/'sample.pdf',A+'/WhatsApp Documents/sample.pdf')
- subprocess.run(['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','color=c=green:s=160x120:r=12:d=3','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(root/'sample.mp4')],check=True)
- subprocess.run(['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','sine=frequency=800:duration=4','-c:a','libopus',str(root/'voice.ogg')],check=True)
+ subprocess.run(['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','color=c=green:s=160x120:r=12:d=18','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(root/'sample.mp4')],check=True)
+ subprocess.run(['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','sine=frequency=800:duration=18','-c:a','libopus',str(root/'voice.ogg')],check=True)
  push(root/'sample.mp4',A+'/WhatsApp Video/sample.mp4');push(root/'voice.ogg',A+'/WhatsApp Voice Notes/2026/voice.ogg')
  return root,same
 def main():

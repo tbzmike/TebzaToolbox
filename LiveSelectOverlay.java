@@ -13,6 +13,7 @@ final class LiveSelectOverlay {
  interface Action { void selected(SmartSelectShape shape,boolean text); void dismissed();
   default void requestLiveText(TextReady callback){callback.ready(null,"Live text unavailable. Draw a region and use offline OCR.");}
   default void endLiveText(){}
+  default void requestOpticalText(TextReady callback){callback.ready(null,"Live OCR unavailable.");}
   default void verifyLiveText(LiveTextIndex selection,java.util.function.Consumer<Boolean> ready){ready.accept(false);}
  }
  final Context service; final WindowManager manager; final Action action;
@@ -53,18 +54,26 @@ final class LiveSelectOverlay {
   textLoading=true;canvas.reset();hint.setText("Checking source text availability…");
   action.requestLiveText((index,problem)->{
    if(!open||!textLoading)return;textLoading=false;
-   if(index==null||index.units.isEmpty()){
+   if(index==null||(index.units.isEmpty()&&index.coarse.isEmpty())){
     ocrFallback=problem==null||!problem.toLowerCase(java.util.Locale.ROOT).contains("protects its screen");
     hint.setContentDescription(problem);hint.setText(ocrFallback?"No live text · draw a region, tap OCR":"Protected screen · text unavailable");
     if(ocrFallback){commands.removeAllViews();button(commands,"OCR","Offline OCR fallback",()->submit(true));button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));}
     return;
    }
    textIndex=index;ocrFallback=false;
-   hint.setText(index.hasWords()?"Tap a word · drag text handles":"Only whole text blocks exposed");
+   hint.setText(index.hasWords()?"Tap a word · drag text handles":"Text positions unavailable · tap text for live OCR");
    commands.removeAllViews();button(commands,"Copy","Copy selected live text",()->completeText(false));
    button(commands,"Share","Share selected live text",()->completeText(true));
    button(commands,"OCR","Switch to offline OCR region",()->{textIndex=null;action.endLiveText();imageCommands();ocrFallback=true;commands.removeAllViews();button(commands,"OCR","Offline OCR fallback",()->submit(true));button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));canvas.reset();hint.setText("Draw a region, then tap OCR.");});
    button(commands,"×","Close Smart Select",()->close(true));canvas.invalidate();
+  });
+ }
+ private void opticalMode(float x,float y){
+  if(!open||textLoading)return;textLoading=true;canvas.reset();hint.setText("Reading text positions locally (English OCR)…");
+  action.requestOpticalText((index,problem)->{
+   if(!open||!textLoading)return;textLoading=false;
+   if(index==null||index.units.isEmpty()){hint.setText(problem==null?"No precise text positions · use region OCR":problem);return;}
+   textIndex=index;int found=index.near(x,y,dp(20));if(found>=0)index.word(found);canvas.updateTextBox();hint.setText("English OCR · verify highlighted text");canvas.invalidate();
   });
  }
  void invalidateLiveText(){
@@ -136,11 +145,12 @@ final class LiveSelectOverlay {
    if(textIndex!=null){
     if(!textIndex.hasSelection())return;
     int[] loc=new int[2];getLocationOnScreen(loc);c.save();c.translate(-loc[0],-loc[1]);
-    paint.setStyle(Paint.Style.FILL);paint.setColor(0x9942dec8);
-    for(int i=textIndex.start;i<=textIndex.end;i++){RectF r=textIndex.units.get(i).bounds;if(r.isEmpty())continue;c.drawRoundRect(r,dp(2),dp(2),paint);}
+    paint.setStyle(Paint.Style.FILL);paint.setColor(0x5542dec8);
+    // Render the geometric union exactly once. Overlapping glyphs cannot accumulate opacity.
+    Path highlighted=new Path();for(int i=textIndex.start;i<=textIndex.end;i++){RectF r=textIndex.units.get(i).bounds;if(!r.isEmpty())highlighted.addRect(r,Path.Direction.CW);}c.drawPath(highlighted,paint);
     RectF a=textIndex.startRect(),b=textIndex.endRect();
-    paint.setColor(0xff087e82);c.drawCircle(a.left,a.bottom+dp(5),dp(8),paint);c.drawCircle(b.right,b.bottom+dp(5),dp(8),paint);
-    paint.setColor(Color.WHITE);c.drawCircle(a.left,a.bottom+dp(5),dp(3),paint);c.drawCircle(b.right,b.bottom+dp(5),dp(3),paint);
+    paint.setColor(0xff087e82);c.drawCircle(textIndex.handleX(true),a.bottom+dp(5),dp(8),paint);c.drawCircle(textIndex.handleX(false),b.bottom+dp(5),dp(8),paint);
+    paint.setColor(Color.WHITE);c.drawCircle(textIndex.handleX(true),a.bottom+dp(5),dp(3),paint);c.drawCircle(textIndex.handleX(false),b.bottom+dp(5),dp(3),paint);
     c.restore();return;
    }
    if(path.isEmpty())return;
@@ -154,8 +164,12 @@ final class LiveSelectOverlay {
    switch(e.getActionMasked()){
     case MotionEvent.ACTION_DOWN:
      RectF a=textIndex.startRect(),b=textIndex.endRect();textAnchor=-1;textDownX=x;textDownY=y;textDragging=false;
-     if(a!=null&&Math.abs(x-a.left)<dp(22)&&Math.abs(y-(a.bottom+dp(5)))<dp(25)){textAnchor=textIndex.end;textDragging=true;}
-     else if(b!=null&&Math.abs(x-b.right)<dp(22)&&Math.abs(y-(b.bottom+dp(5)))<dp(25)){textAnchor=textIndex.start;textDragging=true;}
+     float ad=a==null?Float.POSITIVE_INFINITY:(float)Math.hypot(x-textIndex.handleX(true),y-(a.bottom+dp(5)));
+     float bd=b==null?Float.POSITIVE_INFINITY:(float)Math.hypot(x-textIndex.handleX(false),y-(b.bottom+dp(5)));
+     // Choose the nearer handle if both touch targets overlap (single letter).
+     if(ad<=dp(25)&&ad<=bd){textAnchor=textIndex.end;textDragging=true;}
+     else if(bd<=dp(25)){textAnchor=textIndex.start;textDragging=true;}
+     else if(!textIndex.optical&&(near<0||textIndex.coarseAt(x,y)&&!textIndex.units.get(near).bounds.contains(x,y))){opticalMode(x,y);return true;}
      else if(near>=0){textIndex.word(near);textAnchor=textIndex.start;}
      updateTextBox();return true;
     case MotionEvent.ACTION_MOVE:
@@ -166,7 +180,7 @@ final class LiveSelectOverlay {
    }return true;
   }
   private void updateTextBox(){
-   if(textIndex!=null&&textIndex.hasSelection()){box.set(textIndex.selectionBounds());int[] loc=new int[2];getLocationOnScreen(loc);box.offset(-loc[0],-loc[1]);positionToolbar();hint.setText("Live text selected · drag handles or Copy");}invalidate();
+   if(textIndex!=null&&textIndex.hasSelection()){box.set(textIndex.selectionBounds());int[] loc=new int[2];getLocationOnScreen(loc);box.offset(-loc[0],-loc[1]);positionToolbar();hint.setText(textIndex.optical?"English OCR · drag handles or Copy":"Live text selected · drag handles or Copy");}invalidate();
   }
   @Override public boolean onTouchEvent(MotionEvent e){
    if(textLoading)return true;

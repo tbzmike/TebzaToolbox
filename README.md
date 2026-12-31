@@ -14,6 +14,10 @@ Open the dedicated searchable **WhatsApp storage cleaner** utility. Grant each e
 - Copy/move to a separate authorized local safe folder and verified ZIP backup; never overwrite. Empty nested folders are opt-in and rechecked, and only atomic nonrecursive removal is attempted. Android may deny direct removal even with a SAF grant; those folders stay untouched; media roots, main categories, restoration paths, private folders, chat databases and backups remain untouched. Reports distinguish media removed, backup bytes and permanent private-trash bytes; actual physical reclaimed bytes are not guaranteed. Save a local text report explicitly.
 - Where Android blocks media access, use WhatsApp’s own Settings → Storage and data → Manage storage; a public deep link to that exact internal screen is not guaranteed. No content uploads, telemetry, background scans or cross-profile access.
 
+### Smart Select precise glyph selection (0.2.19)
+
+Distinct validated character/grapheme rectangles are used to paint a single translucent highlight; repeated or paragraph-sized native rectangles are rejected, not presented as a precise highlight. Tapping coarse exposed text starts explicitly requested English OCR geometry in place, then lets the user select visible words and individual recognized symbols; source changes are refused at Copy/Share. OCR recognition may be imperfect and non-English content or protected sources cannot be guaranteed. No screenshots are previewed or saved by live text selection. Existing region OCR remains available. See [0.2.19 verification](TOOLBOX_0_2_19_VERIFICATION.md).
+
 ### Release 0.2.18 verification
 
 The exact production APK passed the inherited Android 14/16 utility and Smart Select checks, Android 11/16 projection and Android 14/16 protected-screen checks, plus five separate synthetic WhatsApp cleaner native groups on Android 14 and Android 16. See [verification details](TOOLBOX_0_2_18_VERIFICATION.md).
