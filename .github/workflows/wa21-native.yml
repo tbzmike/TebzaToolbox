@@ -1,22 +1,18 @@
-name: Toolbox 0.2.21 native verification
+name: Toolbox 0.2.20 versus 0.2.21 exact rapid selection comparison
 on:
   push:
-    branches: [verify/wa21-smart-retry]
+    branches: [verify/wa21-rapid-compare]
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: wa21-smart-retry
-  cancel-in-progress: true
 jobs:
-  native:
+  compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
-        phase: [canvas, region]
+        version: [baseline20, candidate21]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -27,74 +23,11 @@ jobs:
         run-id: 53062728001
         github-token: ${{ github.token }}
     - run: |
-        sudo apt-get update -qq
-        sudo apt-get install -y ffmpeg
         python -m pip install pillow
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
         sudo udevadm control --reload-rules
         sudo udevadm trigger --name-match=kvm
-    - run: |
-        cat > /tmp/run-wa21.sh <<'SH'
-        set -euo pipefail
-        mkdir -p runtime
-        adb shell input keyevent 82
-        PHASE="$1"
-        adb install fixture/baseline-test.apk
-        adb install -r out/TebzaToolbox.apk
-        adb shell dumpsys package za.co.tebza.toolbox | grep -F versionName=0.2.21
-        adb install fixture/smart-fixture.apk
-        case "$PHASE" in
-          canvas)
-            python /tmp/wa21-ready-text.py | tee runtime/canvas-chrome.txt
-            grep -F 'canvas-no-native-fast-tap actual live selected word and exact clipboard PASS' runtime/canvas-chrome.txt
-            grep -F 'real-chrome-page actual live selected word and exact clipboard PASS' runtime/canvas-chrome.txt
-            ;;
-          glyph)
-            python ci/glyph_native.py | tee runtime/glyph.txt
-            grep -F 'OPTICAL SOURCE CONTENT CHANGE / STALE COPY REFUSED / PREVIOUS CLIPBOARD UNCHANGED PASS' runtime/glyph.txt
-            ;;
-          utility)
-            adb install fixture/instrumentation.apk
-            for p in CAMERA POST_NOTIFICATIONS ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant za.co.tebza.toolbox "android.permission.$p" || true; done
-            adb shell svc wifi enable
-            for test in Updater Camera Transfer Everyday Quality; do
-              adb shell am force-stop za.co.tebza.toolbox
-              adb shell am instrument -w -r za.co.tebza.toolbox.test/za.co.tebza.toolbox.${test}Instrumentation | tee runtime/"$test".txt
-              grep -q 'INSTRUMENTATION_CODE: -1' runtime/"$test".txt
-              if grep -q 'FAIL:' runtime/"$test".txt; then exit 1; fi
-            done
-            ;;
-          region)
-            python /tmp/wa21-region.py | tee runtime/region.txt
-            grep -F 'PASS_EXPLICIT_REGION_OCR' runtime/region.txt
-            ;;
-        esac
-        SH
-    - run: |
-        cat > /tmp/wa21-region.py <<'PY'
-        exec(open("ci/smart_select_native.py").read().split("# No automatic authorization on first use;")[0])
-        revoke();source();exact();time.sleep(5);find('Accessibility settings');click('Allow screenshots of Smart Select results only')
-        assert find('Allow screenshots of Smart Select results only').get('checked')=='true';click('Close',True);grant()
-        sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','canvas','true');time.sleep(2)
-        exact();overlay();w,h,d=display();time.sleep(1);rawtap(w/2-42*d,114*d);time.sleep(5)
-        screen().save('runtime/region-live-toolbar.png')
-        rawtap(w/2+26*d,114*d);time.sleep(1);screen().save('runtime/region-ocr-toolbar.png')
-        sh('input','swipe',str(round(.15*w)),str(round(.39*h)),str(round(.85*w)),str(round(.70*h)),'650');time.sleep(1);screen().save('runtime/region-selected.png')
-        rawtap(w/2-42*d,114*d);time.sleep(7)
-        screen().save('runtime/region-result.png')
-        try:
-         find('Text is not exposed by the source app.');click('Offline OCR',True);find('Recognized text',60);find('TEBZA CANVAS',20)
-         click('Copy',True);find('Selected text copied.');click('Close',True)
-         print('PASS_EXPLICIT_REGION_OCR captured selected synthetic Canvas region, exact recognized text and Clipboard',flush=True)
-         time.sleep(2);source();exact();overlay();sh('input','keyevent','26');time.sleep(1)
-         assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
-         sh('input','keyevent','26');sh('input','keyevent','82');revoke();source();exact();time.sleep(5);find('Accessibility settings');click('Close',True)
-         print('PASS screen-off and intentional revocation',flush=True)
-        finally:
-         open('runtime/region-activity.txt','w').write(sh('dumpsys','activity','activities'))
-        PY
-    - run: |
-        cat > /tmp/wa21-ready-text.py <<'PY'
+        cat > /tmp/wa21-compare.py <<'PY'
         """Native live selection: no UiAutomation during service overlay or capture."""
         import subprocess,time,re,xml.etree.ElementTree as ET,io
         from collections import Counter
@@ -115,7 +48,7 @@ jobs:
            if close is None:raise AssertionError('Observed launcher ANR missing Close app control')
            a,b,c,d=map(int,re.findall(r'\d+',close.get('bounds')))
            sh('input','tap',str((a+c)//2),str((b+d)//2));time.sleep(1.5)
-           print('FIXTURE_RECOVERY: dismissed observed Pixel Launcher ANR on disposable emulator',flush=True)
+           print('FIXTURE_RECOVERY: known Pixel Launcher ANR',flush=True)
            if word=='Accessibility settings':source();exact();time.sleep(1.5)
            continue
           for n in root.iter('node'):
@@ -227,7 +160,7 @@ jobs:
         def choose(pkg,point,name,baseline=False):
          exact();wait_overlay(pkg);w,h,d=display();time.sleep(.3)
          # An actual rapid tap after pressing Text. The native secure eligibility check may still be running.
-         rawtap(w/2-42*d,114*d);time.sleep(5.5);visible_source(pkg);rawtap(point[0],point[1])
+         sh('input tap %d %d; input tap %d %d'%(round(w/2-42*d),round(114*d),round(point[0]),round(point[1])))
          stop=time.monotonic()+45;coords=[]
          while time.monotonic()<stop:
           pic,coords=pixels()
@@ -243,52 +176,59 @@ jobs:
          assert r-l < w*.57 and b-t<h*.12,(l,t,r,b)
          visible_source(pkg);rawtap(w/2-54*d,114*d);time.sleep(8);clipboard('TEBZA')
          print(name+' actual live selected word and exact clipboard PASS',flush=True)
-        point=start_canvas();choose('za.co.tebza.smartfixture',point,'canvas-no-native-fast-tap',mode)
-        if mode:raise SystemExit(0)
-        # Test actual installed Chrome if the provisioned system image includes it. Use synthetic loopback only.
-        if 'package:com.android.chrome' not in sh('pm','list','packages','com.android.chrome'):
-         print('Chrome not installed on this emulator image; real WebView native gate separate',flush=True)
-         raise SystemExit(0)
-        page_loaded=threading.Event()
-        class Page(http.server.BaseHTTPRequestHandler):
-         def do_GET(self):
-          if self.path=='/':page_loaded.set()
-          body=b"<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{height:100%;margin:0;color:black;background:white;font:34px Arial}body{display:flex;align-items:center;justify-content:center}</style></head><body>TEBZA BROWSER</body></html>"
-          self.send_response(200);self.send_header('Content-Type','text/html');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
-        server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Page);threading.Thread(target=server.serve_forever,daemon=True).start()
-        port=server.server_address[1];adb('reverse','tcp:'+str(port),'tcp:'+str(port));url='http://127.0.0.1:'+str(port)+'/'
-        sh('am','start','-W','-a','android.intent.action.VIEW','-d',url,'com.android.chrome');time.sleep(3)
-        # Handle only real synthetic emulator first-run UI, no sign-in or accounts.
-        # Do not mistake a rendered onboarding word for the known browser page.
-        page_ready=False
-        deadline=time.monotonic()+100
-        while time.monotonic()<deadline:
-         root=tree()
-         texts=[(n.get('text','')+' '+n.get('content-desc','')).strip().lower() for n in root.iter('node')]
-         if page_loaded.is_set() and any('tebza browser' in value for value in texts):page_ready=True;break
-         candidates=[n for n in root.iter('node') if n.get('text','').strip().lower() in ('use without an account','continue without an account','no thanks','got it','accept & continue','accept and continue')]
-         if candidates:
-          n=candidates[0];a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')));rawtap((a+c)/2,(b+d)/2);time.sleep(2.5)
-         else:
-          sh('am','start','-W','-a','android.intent.action.VIEW','-d',url,'com.android.chrome');time.sleep(2.5)
-        if not page_ready:
-         screen().save('runtime/chrome-unavailable.png');print('Chrome present but actual synthetic webpage not verified after emulator onboarding; Chrome webpage gate incomplete (not passed)',flush=True);raise SystemExit(0)
-        try:point=word_point()
-        except AssertionError:
-         screen().save('runtime/chrome-unavailable.png');print('Chrome page served but actual rendered text position unverified; webpage gate incomplete',flush=True);raise SystemExit(0)
-        choose('com.android.chrome',point,'real-chrome-page')
+        
+        def choose_point(fraction):
+         pic=screen();w,h=pic.size
+         pts=[(x,y) for y in range(int(.38*h),int(.70*h)) for x in range(int(.04*w),int(.96*w)) if max(pic.getpixel((x,y)))<80]
+         assert len(pts)>500
+         l,r=min(x for x,y in pts),max(x for x,y in pts);t,b=min(y for x,y in pts),max(y for x,y in pts)
+         return l+(r-l)*fraction,(t+b)/2
+        def trial(rapid,idx):
+         start_canvas();point=choose_point(.75 if rapid else .22)
+         exact();wait_overlay('za.co.tebza.smartfixture');w,h,d=display();time.sleep(.3)
+         if rapid:sh('input tap %d %d; input tap %d %d'%(round(w/2-42*d),round(114*d),round(point[0]),round(point[1])))
+         else:rawtap(w/2-42*d,114*d);time.sleep(5.5);rawtap(point[0],point[1])
+         end=time.monotonic()+30;coords=[]
+         while time.monotonic()<end:
+          pic,coords=pixels()
+          if len(coords)>100:break
+          time.sleep(.35)
+         pic.save('runtime/'+('rapid' if rapid else 'seed')+str(idx)+'.png')
+         visible_source('za.co.tebza.smartfixture')
+         assert 'Smart Select live screen' in sh('dumpsys','window','windows'),'Overlay disappeared unexpectedly'
+         if len(coords)>100:
+          rawtap(w/2-54*d,114*d);time.sleep(8);clipboard('CANVAS' if rapid else 'TEBZA')
+          print(('RAPID' if rapid else 'SEED')+' '+str(idx)+' PASS matching clipboard',flush=True);return True
+         assert rapid,'Ready seed word not highlighted'
+         # No selection: inspect prior Clipboard after explicitly closing overlay, never copy guessed text.
+         rawtap(w/2+60*d,114*d);time.sleep(1.5);clipboard('TEBZA')
+         print('RAPID '+str(idx)+' NO_HIGHLIGHT; source and overlay verified; previous TEBZA clipboard unchanged',flush=True);return False
+        results=[]
+        for idx in range(2):
+         trial(False,idx);results.append(trial(True,idx))
+        print('RAPID_COMPARISON '+str(results),flush=True)
         PY
+        cat > /tmp/wa21-compare.sh <<'SH'
+        set -euo pipefail
+        mkdir -p runtime
+        adb shell input keyevent 82
+        if [ "$1" = baseline20 ]; then adb install fixture/baseline-test.apk; else adb install out/TebzaToolbox.apk; fi
+        adb install fixture/smart-fixture.apk
+        adb shell dumpsys package za.co.tebza.toolbox | grep 'versionName='
+        python /tmp/wa21-compare.py | tee runtime/compare.txt
+        grep -F RAPID_COMPARISON runtime/compare.txt
+        SH
     - uses: reactivecircus/android-emulator-runner@v2
       with:
-        api-level: ${{ matrix.api }}
+        api-level: 36
         target: google_apis
         arch: x86_64
         profile: pixel_6
         emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
         disable-animations: true
-        script: bash /tmp/run-wa21.sh ${{ matrix.phase }}
+        script: bash /tmp/wa21-compare.sh ${{ matrix.version }}
     - uses: actions/upload-artifact@v4
       if: always()
       with:
-        name: wa21-${{ matrix.api }}-${{ matrix.phase }}
+        name: rapid-${{ matrix.version }}
         path: runtime/
