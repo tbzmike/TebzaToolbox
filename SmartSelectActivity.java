@@ -26,6 +26,9 @@ public final class SmartSelectActivity extends Activity {
  private long session; private volatile int job;
  private volatile boolean active,destroyed; private boolean external,waitingProjection,waitingConsent;
  private long deadline;
+ private boolean waitingService,waitingMessage,knownServiceWait;
+ private static final long FIRST_WAIT=2200,KNOWN_WAIT=22000;
+ private static final String PRIOR_BOUND="prior_real_accessibility_connection";
  private Bitmap screenshot;
  private LiveSelectOverlay projectionOverlay;
  private SmartSelectShape projectionShape;private int projectionWidth,projectionHeight;private boolean projectionText;
@@ -82,9 +85,17 @@ public final class SmartSelectActivity extends Activity {
   super.onNewIntent(i);setIntent(i);clearCapture();if(!takeResult(i))startSession();
  }
  private void startSession(){
-  current=new WeakReference<>(this);session=++nextToken;deadline=SystemClock.uptimeMillis()+2200;
+  current=new WeakReference<>(this);session=++nextToken;
   waitingProjection=false;waitingConsent=false;external=false;transparent();
-  main.postDelayed(this::waitForService,80);
+  final long expected=session;waitingService=true;waitingMessage=false;
+  // Only a prior actual native connection or the current exact Android
+  // authorization warrants the longer, user-visible thaw grace period.
+  boolean previouslyAuthorized=Build.VERSION.SDK_INT>=30&&(Boolean.TRUE.equals(nativeAuthorization())
+          ||getSharedPreferences("smart_select_settings",MODE_PRIVATE).getBoolean(PRIOR_BOUND,false));
+  knownServiceWait=previouslyAuthorized;deadline=SystemClock.uptimeMillis()+(previouslyAuthorized?KNOWN_WAIT:FIRST_WAIT);
+  main.postDelayed(()->{if(session==expected&&waitingService)waitForService();},80);
+  main.postDelayed(()->{if(session==expected&&waitingService){waitForService();if(waitingService&&active&&previouslyAuthorized)showWaitingService();}},FIRST_WAIT);
+  main.postDelayed(()->{if(session==expected&&waitingService)waitForService();},previouslyAuthorized?KNOWN_WAIT:FIRST_WAIT);
  }
  private static final String RESULT_SCREENSHOT="allow_result_screenshots";
  private boolean allowResultScreenshots(){return getSharedPreferences("smart_select_settings",MODE_PRIVATE).getBoolean(RESULT_SCREENSHOT,false);}
@@ -104,17 +115,55 @@ public final class SmartSelectActivity extends Activity {
  private void interactive(){
   getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
  }
+ private Boolean nativeAuthorization(){
+  try{
+   if(Settings.Secure.getInt(getContentResolver(),Settings.Secure.ACCESSIBILITY_ENABLED,0)!=1)return false;
+   String raw=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+   if(raw==null)return null;
+   ComponentName own=new ComponentName(this,SmartSelectService.class);
+   for(String entry:raw.split(":"))if(own.equals(ComponentName.unflattenFromString(entry)))return true;
+  }catch(RuntimeException ignored){return null;}
+  return false;
+ }
+ static void recordNativeConnection(SmartSelectService service){
+  android.content.SharedPreferences p=service.getSharedPreferences("smart_select_settings",MODE_PRIVATE);
+  if(!p.getBoolean(PRIOR_BOUND,false))p.edit().putBoolean(PRIOR_BOUND,true).apply();
+  SmartSelectActivity a=current.get();
+  // Same-process callback from the genuine native AccessibilityService, not
+  // a broadcast or an externally supplied claim. Only one explicit launch.
+  if(a!=null)a.main.post(()->{if(a.waitingService&&SmartSelectService.connected==service)a.waitForService();});
+ }
  private void waitForService(){
-  if(destroyed||isFinishing())return;
-  if(!active){if(SystemClock.uptimeMillis()<deadline)main.postDelayed(this::waitForService,100);else finish();return;}
+  if(!waitingService||destroyed||isFinishing())return;
+  if(!active)return; // onResume checks again; onStop and user Cancel dispose this launch.
   SmartSelectService service=SmartSelectService.connected;
-  if(service!=null&&Build.VERSION.SDK_INT>=30){request(service);return;}
-  if(SystemClock.uptimeMillis()<deadline&&Build.VERSION.SDK_INT>=30){main.postDelayed(this::waitForService,120);return;}
-  prompt("Enable Smart Select once in Android Accessibility. Return to the desired app and launch this shortcut again. EdgeSwitch can restore authorization after a thaw if you have opted in. Or use the Android screen sharing option below.",true);
+  Boolean nativeState=nativeAuthorization();
+  // A genuine still-connected service is proof of the native connection even
+  // if an OEM hides the Settings list; a known revoked entry always wins.
+  if(service!=null&&Build.VERSION.SDK_INT>=30&&!Boolean.FALSE.equals(nativeState)){request(service);return;}
+  long now=SystemClock.uptimeMillis();
+  if(now<deadline&&Build.VERSION.SDK_INT>=30){if(now>=deadline-(KNOWN_WAIT-FIRST_WAIT)&&deadline-now>0&&knownServiceWait)showWaitingService();return;}
+  waitingService=false;
+  prompt(Boolean.TRUE.equals(nativeState)?"Android has authorized Smart Select but did not reconnect the service yet. Try opening the shortcut again, or check Android Accessibility. Screen sharing remains optional.":
+   "Enable Smart Select once in Android Accessibility. Return to the desired app and launch this shortcut again. EdgeSwitch can restore authorization after a verified thaw if you have opted in. Or use the Android screen sharing option below.",true);
+ }
+ private void showWaitingService(){
+  if(waitingMessage||!waitingService||destroyed||!active)return;waitingMessage=true;
+  // The original source remains visible under this brief translucent banner.
+  // No permission or capture operation is attempted by the waiting entry.
+  interactive();frame.removeAllViews();frame.setBackgroundColor(Color.TRANSPARENT);
+  LinearLayout strip=new LinearLayout(this);strip.setOrientation(LinearLayout.VERTICAL);strip.setPadding(dp(12),dp(8),dp(12),dp(8));
+  android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();shape.setColor(0xee172531);shape.setCornerRadius(dp(18));strip.setBackground(shape);
+  TextView hint=new TextView(this);hint.setText("Waiting for Android to reconnect Smart Select…");hint.setTextSize(15);hint.setTextColor(Color.WHITE);hint.setGravity(Gravity.CENTER);
+  strip.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+  ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);strip.addView(progress,new LinearLayout.LayoutParams(-1,dp(8)));
+  Button cancel=button("Cancel",()->{waitingService=false;finish();});strip.addView(cancel,new LinearLayout.LayoutParams(-1,-2));
+  FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);params.topMargin=dp(45);params.leftMargin=params.rightMargin=dp(12);frame.addView(strip,params);
  }
  private void request(SmartSelectService service){
-  // Hand off to accessibility overlay; finish our transparent launch task
-  // so the real source resumes and remains live while drawing.
+  waitingService=false;main.removeCallbacksAndMessages(null);
+  // Genuine service connection is the only trigger. Finish the translucent
+  // entry so the original source resumes below the live selection overlay.
   service.beginLive();finish();
  }
  private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -303,12 +352,12 @@ public final class SmartSelectActivity extends Activity {
   job++;ocrImage=null;if(ocr!=null){ocr.stopLoading();ocr.removeJavascriptInterface("Result");frame.removeView(ocr);ocr.destroy();ocr=null;}
  }
  private void clearCapture(){
-  main.removeCallbacksAndMessages(null);cancelOcr();if(projectionOverlay!=null){projectionOverlay.close(false);projectionOverlay=null;}projectionShape=null;
+  waitingService=false;main.removeCallbacksAndMessages(null);cancelOcr();if(projectionOverlay!=null){projectionOverlay.close(false);projectionOverlay=null;}projectionShape=null;
   if(waitingProjection){waitingProjection=false;stopService(new Intent(this,SmartSelectProjection.class));}
   if(screenshot!=null){screenshot.recycle();screenshot=null;}
   text=null;pendingSave=null;pendingSaveKind=null;
  }
- @Override public void onResume(){super.onResume();active=true;external=false;}
+ @Override public void onResume(){super.onResume();active=true;external=false;if(waitingService)waitForService();}
  @Override public void onPause(){active=false;cancelOcr();super.onPause();}
  @Override public void onStop(){
   super.onStop();if(!waitingConsent&&!external){clearCapture();finish();}

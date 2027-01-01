@@ -39,7 +39,7 @@ public final class SmartSelectService extends AccessibilityService {
  @Override public void onServiceConnected() {
   super.onServiceConnected();
   AccessibilityServiceInfo info=getServiceInfo();if(info!=null){info.eventTypes=0;setServiceInfo(info);}
-  connected=this;
+  connected=this;SmartSelectActivity.recordNativeConnection(this);
  }
  @Override public void onAccessibilityEvent(AccessibilityEvent e) {
   // Only react to a window inventory change during the explicit live overlay.
