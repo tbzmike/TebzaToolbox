@@ -1,0 +1,92 @@
+name: Toolbox 0.2.21 native verification
+on:
+  push:
+    branches: [verify/wa-cleaner-0.2.21]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ac163598fe51329ca57974bd23bdd10c0b405a68
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: android-actions/setup-android@v3
+    - run: |
+        sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+        echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-35/android.jar" >> "$GITHUB_ENV"
+    - run: |
+        mkdir -p host
+        javac -d host WaMediaPolicy.java WaMediaPolicyTest.java SmartSelectGeometry.java SmartSelectGeometryTest.java
+        java -cp host za.co.tebza.toolbox.WaMediaPolicyTest
+        java -cp host za.co.tebza.toolbox.SmartSelectGeometryTest
+        keytool -genkeypair -alias test -keystore /tmp/test.p12 -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 7 -dname CN=Disposable -storetype PKCS12
+        STOREPASS=android KEYSTORE=/tmp/test.p12 bash build.sh
+        bash ci/build-smart-fixtures.sh
+        mkdir -p fixture/smart-classes fixture/smart-dex fixture/wa-classes fixture/wa-dex
+        javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d fixture/smart-classes ci/smart_fixture/Source.java
+        "$BUILD_TOOLS/d8" --min-api 26 --lib "$ANDROID_JAR" --output fixture/smart-dex $(find fixture/smart-classes -name '*.class')
+        "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest ci/smart_fixture/AndroidManifest.xml -o fixture/smart-unsigned.apk
+        (cd fixture/smart-dex && zip -q ../smart-unsigned.apk classes.dex)
+        "$BUILD_TOOLS/zipalign" -f 4 fixture/smart-unsigned.apk fixture/smart-aligned.apk
+        "$BUILD_TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out fixture/smart-fixture.apk fixture/smart-aligned.apk
+        javac -source 8 -target 8 -classpath "$ANDROID_JAR:out/classes" -d fixture/wa-classes ci/wa_cleaner_probe/WaCleanerInstrumentation.java
+        "$BUILD_TOOLS/d8" --min-api 26 --lib "$ANDROID_JAR" --classpath out/classes --output fixture/wa-dex $(find fixture/wa-classes -name '*.class')
+        "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest ci/wa_cleaner_probe/AndroidManifest.xml -o fixture/wa-unsigned.apk
+        (cd fixture/wa-dex && zip -q ../wa-unsigned.apk classes.dex)
+        "$BUILD_TOOLS/zipalign" -f 4 fixture/wa-unsigned.apk fixture/wa-aligned.apk
+        "$BUILD_TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out fixture/wa-probe.apk fixture/wa-aligned.apk
+        sha256sum out/ready.apk out/TebzaToolbox.apk
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exact-wa21-payload
+        path: |
+          out/ready.apk
+          out/TebzaToolbox.apk
+          fixture/baseline-test.apk
+          fixture/instrumentation.apk
+          fixture/smart-fixture.apk
+          fixture/wa-probe.apk
+  native:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+        phase: [auto, scope, preview, clean, transfer, permissions, smart]
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ac163598fe51329ca57974bd23bdd10c0b405a68
+    - uses: actions/download-artifact@v4
+      with:
+        name: exact-wa21-payload
+    - run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y ffmpeg
+        python -m pip install pillow
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    - uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ matrix.api }}
+        target: google_apis
+        arch: x86_64
+        profile: pixel_6
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+        disable-animations: true
+        script: bash ci/run-wa21.sh ${{ matrix.phase }}
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: wa21-${{ matrix.api }}-${{ matrix.phase }}
+        path: runtime/
