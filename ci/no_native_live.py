@@ -103,22 +103,22 @@ def pixels():
    r,g,b=pic.getpixel((x,y))
    if 170<r<220 and g>225 and b>215:pts.append((x,y))
  return pic,pts
-def word_point():
+def word_point(fraction=.22):
  pic=screen();w,h=pic.size
  # Find actual black rendered glyphs in the source, not assumed screen coordinates.
  pts=[(x,y) for y in range(int(.38*h),int(.70*h)) for x in range(int(.04*w),int(.96*w)) if max(pic.getpixel((x,y)))<80]
  assert len(pts)>500,'Rendered page text missing'
  l,r=min(x for x,y in pts),max(x for x,y in pts);t,b=min(y for x,y in pts),max(y for x,y in pts)
  assert b-t<h*.15 and .15*w<r-l<.94*w,(l,t,r,b)
- return l+(r-l)*.22,(t+b)/2
-def start_canvas():
+ return l+(r-l)*fraction,(t+b)/2
+def start_canvas(fraction=.22):
  sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','canvas','true');time.sleep(1.4)
- return word_point()
+ return word_point(fraction)
 def clipboard(value):
  assert 'Smart Select live screen' not in sh('dumpsys','window','windows'),'Clipboard action did not close selection'
  sh('am','start','-W','-f','0x10008000','-n','za.co.tebza.smartfixture/.Source','--ez','clipboard_only','true');time.sleep(1)
  click('Read test clipboard',True);find('CLIP: '+value,exact=True)
-def choose(pkg,point,name,baseline=False):
+def choose(pkg,point,name,baseline=False,expected="TEBZA"):
  exact();wait_overlay(pkg);w,h,d=display();time.sleep(.3)
  # An actual rapid tap after pressing Text. The native secure eligibility check may still be running.
  sh('input tap %d %d; input tap %d %d'%(round(w/2-42*d),round(114*d),round(point[0]),round(point[1])))
@@ -135,10 +135,13 @@ def choose(pkg,point,name,baseline=False):
  assert len(coords)>100,'No live selected word visible after one rapid tap'
  l,r=min(x for x,y in coords),max(x for x,y in coords);t,b=min(y for x,y in coords),max(y for x,y in coords)
  assert r-l < w*.57 and b-t<h*.12,(l,t,r,b)
- visible_source(pkg);rawtap(w/2-54*d,114*d);time.sleep(8);clipboard('TEBZA')
+ visible_source(pkg);rawtap(w/2-54*d,114*d);time.sleep(8);clipboard(expected)
  print(name+' actual live selected word and exact clipboard PASS',flush=True)
-point=start_canvas();choose('za.co.tebza.smartfixture',point,'canvas-no-native-fast-tap',mode)
-if mode:raise SystemExit(0)
+for repeat in range(1,4):
+ expected='CANVAS' if repeat==2 else 'TEBZA'
+ point=start_canvas(.78 if expected=='CANVAS' else .22);choose('za.co.tebza.smartfixture',point,'canvas-no-native-fast-tap-'+str(repeat),mode,expected)
+ if mode:raise SystemExit(0)
+print('PASS three consecutive actual rapid Text then Canvas word taps with exact clipboard',flush=True)
 # Test actual installed Chrome if the provisioned system image includes it. Use synthetic loopback only.
 if 'package:com.android.chrome' not in sh('pm','list','packages','com.android.chrome'):
  print('Chrome not installed on this emulator image; real WebView native gate separate',flush=True)
