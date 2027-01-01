@@ -30,7 +30,8 @@ def revoke():
 def ready():
  end=time.monotonic()+12
  while time.monotonic()<end:
-  if 'Smart Select live screen' in sh('dumpsys','window','windows'):return
+  if 'Smart Select live screen' in sh('dumpsys','window','windows'):
+   time.sleep(1.5);return
   time.sleep(.4)
  raise AssertionError('No live overlay on secure source (incomplete test)')
 def select(text):
@@ -42,7 +43,7 @@ def select(text):
   sh('input','tap',str(round(w/2+42*d)),str(round(114*d)));time.sleep(1)
  else:
   sh('input','swipe',str(int(.1*w)),str(int(.54*h)),str(int(.9*w)),str(int(.85*h)),'500');time.sleep(.5)
-  sh('input','tap',str(round(w/2+8*d)),str(round(114*d)));time.sleep(6)
+  sh('input','tap',str(round(w/2+8*d)),str(round(114*d)));time.sleep(10)
  # Source remains the top resumed activity, no selected text/image result.
  tasks=sh('dumpsys','activity','activities')
  assert re.search(r'(topResumedActivity|ResumedActivity|Resumed:).*za.co.tebza.smartfixture',tasks),tasks[:9000]

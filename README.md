@@ -16,7 +16,7 @@ Open the dedicated searchable **WhatsApp storage cleaner** utility. Grant each e
 
 ### Smart Select live text coverage (0.2.20)
 
-When a non-protected app exposes no usable native character positions, Text mode remains active: tap a visible word for explicitly requested on-device English OCR, with precise recognized glyph highlighting and matching clipboard only. Early taps during the initial native check are retained, and Android's screenshot interval is respected with a bounded interval-only retry. Protected/sensitive sources remain refused and explicit region OCR is still available. Live OCR is labelled; actual geometry and source stability remain required.
+When a non-protected app exposes no usable native character positions, Text mode remains active: tap a visible word for explicitly requested on-device English OCR, with precise recognized glyph highlighting and matching clipboard only. Early taps during the initial native check are retained, and Android's screenshot interval is respected with a bounded interval-only retry. Protected/sensitive sources remain refused and explicit region OCR is still available. Live OCR is labelled; actual geometry and source stability remain required. See [0.2.20 verification](TOOLBOX_0_2_20_VERIFICATION.md).
 
 ### Smart Select precise glyph selection (0.2.19)
 

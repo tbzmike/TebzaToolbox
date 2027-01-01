@@ -7,6 +7,10 @@ import android.widget.*;
 import android.view.Gravity;
 public class Source extends Activity {
  public void onCreate(Bundle b){super.onCreate(b);if(getIntent().getBooleanExtra("secure",false))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  if(getIntent().getBooleanExtra("clipboard_only",false)){
+   TextView clipboard=new TextView(this);clipboard.setTextSize(24);clipboard.setGravity(Gravity.CENTER);clipboard.setTextColor(Color.BLACK);clipboard.setBackgroundColor(Color.WHITE);
+   clipboard.setText("Read test clipboard");clipboard.setOnClickListener(v->{android.content.ClipData data=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();if(data!=null&&data.getItemCount()>0)clipboard.setText("CLIP: "+data.getItemAt(0).coerceToText(this));});setContentView(clipboard);return;
+  }
   if(getIntent().getBooleanExtra("canvas",false)){
    android.view.View canvas=new android.view.View(this){
     final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
