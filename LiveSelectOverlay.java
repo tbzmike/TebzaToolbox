@@ -46,7 +46,30 @@ final class LiveSelectOverlay {
  private void mode(int m){nativePreparing=queuedTextTap=false;if(textIndex!=null||textLoading||ocrFallback){textIndex=null;textLoading=false;action.endLiveText();imageCommands();}ocrFallback=false;canvas.mode=m;canvas.reset();rect.setTextColor(m==0?0xff55ffe0:Color.WHITE);oval.setTextColor(m==1?0xff55ffe0:Color.WHITE);lasso.setTextColor(m==2?0xff55ffe0:Color.WHITE);hint.setText(m==2?"Draw a freehand enclosure":"Drag a region · adjust corner handles");}
  private void imageCommands(){
   commands.removeAllViews();
-  button(commands,"Text","Select live text",this::textMode);button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));
+  Button text=button(commands,"Text","Select live text",this::textMode);
+  if(service instanceof SmartSelectService)immediateTextTap(text);
+  button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));
+ }
+ // A View's default touch click may be posted to the main queue after
+ // ACTION_UP. A user's immediately following Canvas tap can otherwise be
+ // interpreted as image drawing before Text mode is armed. Dispatch this
+ // particular UI command synchronously, exactly once for an in-bounds tap.
+ // Keyboard/Accessibility activation still uses the same normal performClick.
+ private void immediateTextTap(Button b){
+  final boolean[] down={false};
+  b.setOnTouchListener((view,e)->{
+   boolean inside=e.getX()>=0&&e.getX()<view.getWidth()&&e.getY()>=0&&e.getY()<view.getHeight();
+   switch(e.getActionMasked()){
+    case MotionEvent.ACTION_DOWN:down[0]=inside;view.setPressed(inside);return true;
+    case MotionEvent.ACTION_MOVE:if(!inside){down[0]=false;view.setPressed(false);}return true;
+    case MotionEvent.ACTION_UP:
+     boolean click=down[0]&&inside;down[0]=false;view.setPressed(false);
+     if(click)view.performClick();return true;
+    case MotionEvent.ACTION_CANCEL:
+    case MotionEvent.ACTION_POINTER_DOWN:down[0]=false;view.setPressed(false);return true;
+    default:return true;
+   }
+  });
  }
  private void textMode(){
   if(!open||textLoading)return;

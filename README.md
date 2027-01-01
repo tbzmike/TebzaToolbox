@@ -18,7 +18,7 @@ Open the dedicated searchable **WhatsApp storage cleaner** utility for a categor
 
 ### Smart Select after delayed accessibility reconnect (0.2.22)
 
-A direct live Smart Select shortcut now distinguishes a first-time authorization from a previously genuinely connected service. During an ordinary thaw, a previous native connection (or current exact native authorization) gets a bounded callback-driven wait for Android to reconnect before the setup screen appears; a small translucent progress indicator and Cancel are provided. Only the actual native accessibility service connection can open the live selector. No auto-grants, permanent polling, background capture, forced screen sharing or automatic editor. Android and EdgeSwitch remain responsible for authorization and actual service connection.
+A direct live Smart Select shortcut now distinguishes a first-time authorization from a previously genuinely connected service. During an ordinary thaw, a previous native connection (or current exact native authorization) gets a bounded callback-driven wait for Android to reconnect before the setup screen appears; a small translucent progress indicator and Cancel are provided. The native Text button now arms selection synchronously on touch release so a following rapid word tap cannot be interpreted as an image gesture while Android posts its default click. Keyboard and accessibility activation use the same button click. Only the actual native accessibility service connection can open the live selector. No auto-grants, permanent polling, background capture, forced screen sharing or automatic editor. Android and EdgeSwitch remain responsible for authorization and actual service connection.
 
 ### Smart Select live text coverage (0.2.20)
 
