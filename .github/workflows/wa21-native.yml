@@ -1,12 +1,12 @@
 name: Toolbox 0.2.21 native verification
 on:
   push:
-    branches: [verify/wa21-smart-retry]
+    branches: [verify/wa21-region34-retry]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: wa21-smart-retry
+  group: wa21-region34-retry
   cancel-in-progress: true
 jobs:
   native:
@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
-        phase: [canvas, region]
+        api: [34]
+        phase: [region]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -72,7 +72,9 @@ jobs:
         SH
     - run: |
         cat > /tmp/wa21-region.py <<'PY'
-        exec(open("ci/smart_select_native.py").read().split("# No automatic authorization on first use;")[0])
+        helpers=open("ci/smart_select_native.py").read().split("# No automatic authorization on first use;")[0]
+        helpers=helpers.replace("  root=tree()\n  for n in root.iter('node'):","  root=tree()\n  titles=[n for n in root.iter('node') if n.get('package')=='android' and n.get('text')==\"Pixel Launcher isn't responding\"]\n  if titles:\n   close=next((n for n in root.iter('node') if n.get('package')=='android' and n.get('text')=='Close app'),None)\n   if close is None:raise AssertionError('Observed Pixel Launcher ANR missing Close app control')\n   a,b,c,d=map(int,re.findall(r'\\d+',close.get('bounds')))\n   sh('input','tap',str((a+c)//2),str((b+d)//2));time.sleep(1.5)\n   print('FIXTURE_RECOVERY: known Pixel Launcher ANR',flush=True)\n   if word=='Accessibility settings':source();exact();time.sleep(1.5)\n   continue\n  for n in root.iter('node'):")
+        exec(helpers)
         revoke();source();exact();time.sleep(5);find('Accessibility settings');click('Allow screenshots of Smart Select results only')
         assert find('Allow screenshots of Smart Select results only').get('checked')=='true';click('Close',True);grant()
         sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','canvas','true');time.sleep(2)
