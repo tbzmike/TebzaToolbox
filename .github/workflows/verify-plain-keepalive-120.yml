@@ -1,0 +1,117 @@
+name: Exact EdgeSwitch 1.0.120 + Toolbox 0.2.20 plain Keep Alive diagnostic
+on:
+  push:
+    branches: [verify/plain-keepalive-120]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: smart-select-exact-payload
+          run-id: 53058476987
+          github-token: ${{ github.token }}
+          path: toolbox
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Verify exact release payload and prepare isolated native plain configuration fixture
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          curl -fL --retry 3 https://github.com/tbzmike/edgeswitch/releases/download/v1.0.120/EdgeSwitch-1.0.120-source.zip -o edge.zip
+          echo 'e9466a533f8d44e4956b9de5965bdd0ed79e55489deb6dd77152fc7ccb9c56cd  edge.zip' | sha256sum -c
+          mkdir -p edge; unzip -q edge.zip -d edge
+          curl -fL --retry 3 https://github.com/tbzmike/edgeswitch/releases/download/v1.0.120/EdgeSwitch-1.0.120.apk -o edge/original.apk
+          echo '5cba78af1646a4a53950f139e549015acccae02db51f2b63856d4991f4a69cc2  edge/original.apk' | sha256sum -c
+          cd edge
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('tests/shizuku-runtime/DirectTest.java');s=p.read_text()
+          start=s.index('        actualClick(a,"Revoke "+TOOLBOX_LABEL+" when actually frozen");')
+          end=s.index('        actualClick(a,"Restart "+TOOLBOX_LABEL',start)
+          s=s[:start]+'''        require(!dp.contains("suspend:"+TOOLBOX_SERVICE)&&!dp.contains("scope-only:"+TOOLBOX_SERVICE),"Plain fixture unexpectedly configured explicit revoke/scope");
+          '''+s[end:]
+          start=s.index('        String signer=dp.getString("grant:"+TOOLBOX_SERVICE,"");',start)
+          end=s.index('        runOnMainSync(a::finish);',start)
+          s=s[:start]+'''        require(!c.getSharedPreferences("launch_enable_rules",0).getString(TOOLBOX,"").contains("@access"),"Unexpected exact rule in plain fixture");
+                  status("PASS: no scope-only and no revoke-on-freeze, no exact rule; native consent and one restart opted in.");
+          '''+s[end:]
+          s=s.replace('PASS: actual native Toolbox consent and exact scoped rule configured; finish instrumentation before normal freeze and capture.','PASS: actual plain Toolbox consent configured; finish instrumentation before normal freeze and capture.')
+          p.write_text(s)
+          p=Path('tests/saved-enable-device.sh');s=p.read_text().replace('PASS: actual native Toolbox consent and exact scoped rule configured; finish instrumentation before normal freeze and capture.','PASS: actual plain Toolbox consent configured; finish instrumentation before normal freeze and capture.');p.write_text(s)
+          PY
+          TEST_D8_MIN_API=28 TEST_FIXTURES_ONLY=1 TEST_APP_TO_RESIGN=original.apk TEST_ACCESSIBILITY_KEEPALIVE=1 TEST_SAVED_ENABLE=1 bash tests/build-test-apks.sh
+          cp ../toolbox/out/TebzaToolbox.apk build/toolbox-test-exact.apk
+          cp ../toolbox/fixture/smart-fixture.apk build/toolbox-smart-fixture.apk
+          cp ../ci/plain-keepalive-120.py tests/plain-keepalive-120.py
+          python - <<'PY'
+          from zipfile import ZipFile
+          from hashlib import sha256
+          for src,dst in [('original.apk','build/emulator-app.apk'),('../toolbox/out/ready.apk','build/toolbox-test-exact.apk')]:
+           with ZipFile(src) as a,ZipFile(dst) as b:
+            names={n for n in a.namelist() if not n.startswith('META-INF/')}
+            assert names=={n for n in b.namelist() if not n.startswith('META-INF/')}
+            assert all(a.read(n)==b.read(n) for n in names)
+           print('Exact payload:',src,dst,sha256(open(src,'rb').read()).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-plain-120-payload
+          path: |
+            edge/build/*.apk
+            edge/tests/**
+            edge/embedded-engine/**
+  runtime:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+        phase: [main,shortcut,recents]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-plain-120-payload
+          path: edge
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          KEEP_PHASE: ${{ matrix.phase }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: |
+            cd edge
+            TEST_EMBEDDED_ENGINE=1 TEST_RELEASE_ENGINE=1 TEST_ACCESSIBILITY_KEEPALIVE=1 TEST_ACCESSIBILITY_TOOLBOX=1 TEST_TOOLBOX_PHASE=configure bash tests/saved-enable-device.sh
+            set +e
+            python3 tests/plain-keepalive-120.py
+            status=$?
+            timeout 60 adb shell am instrument -w -r -e accessibilityToolboxPhase report za.co.edgeswitch.shizukutest/.DirectTest | tee diagnostics/plain-report.txt
+            exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plain-120-${{ matrix.api }}-${{ matrix.phase }}
+          path: edge/diagnostics
