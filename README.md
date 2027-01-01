@@ -4,7 +4,7 @@ An Android toolbox with 190 searchable entries for everyday tasks, measurements,
 
 **[Download the signed APK](https://github.com/tbzmike/TebzaToolbox/releases/latest)** · [All tools and launch links](tools.tsv) · [Release history](https://github.com/tbzmike/TebzaToolbox/releases)
 
-## WhatsApp storage cleaner
+## WhatsApp storage cleaner (0.2.21)
 
 Open the dedicated searchable **WhatsApp storage cleaner** utility for a category-first storage overview. Toolbox automatically looks for the known WhatsApp and WhatsApp Business shared-media locations (including visible storage volumes and legacy paths), reuses exact existing grants, and begins a local read-only scan on opening. Android may require a one-time folder approval per account; the focused chooser opens the suggested Media folder where supported. No broad storage or root permission is requested. Separately exposed clone folders can be granted individually; inaccessible profiles are not scanned. No files are deleted automatically.
 
@@ -15,6 +15,8 @@ Open the dedicated searchable **WhatsApp storage cleaner** utility for a categor
 - Protect important files persistently by their exact media identity. Cleanup copies and verifies originals in private temporary Trash before removal; restore exact original filenames, refuse collisions, permanently delete only explicitly selected backup copies. A held backup on the same storage may not free device space. Private Trash is removed by clearing Toolbox app data or uninstalling; restore or export important backups first.
 - Copy/move to a separate authorized local safe folder and verified ZIP backup; never overwrite. Empty nested folders are opt-in and rechecked, and only atomic nonrecursive removal is attempted. Android may deny direct removal even with a SAF grant; those folders stay untouched; media roots, main categories, restoration paths, private folders, chat databases and backups remain untouched. Reports distinguish media removed, backup bytes and permanent private-trash bytes; actual physical reclaimed bytes are not guaranteed. Save a local text report explicitly.
 - Where Android blocks media access, use WhatsApp’s own Settings → Storage and data → Manage storage; a public deep link to that exact internal screen is not guaranteed. No content uploads, telemetry, background scans or cross-profile access.
+
+See [0.2.21 verification and Android limits](TOOLBOX_0_2_21_VERIFICATION.md).
 
 ### Smart Select live text coverage (0.2.20)
 
