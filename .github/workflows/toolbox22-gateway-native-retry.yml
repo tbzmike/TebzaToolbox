@@ -1,0 +1,44 @@
+name: Exact .22 final native delayed cold connection fixture retry
+on:
+  push:
+    branches: ['verify/toolbox-0.2.22-gateway-native-retry']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gateway-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+        baseline: [false,true]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: toolbox22-final-exact-payload
+          run-id: 53065803401
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          EXPECT_GATEWAY_BASELINE: ${{ matrix.baseline && '1' || '0' }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: bash -c 'mkdir -p runtime; if [ "$EXPECT_GATEWAY_BASELINE" = 1 ]; then adb install fixture/baseline-test.apk; else adb install fixture/baseline-test.apk && adb install -r out/TebzaToolbox.apk; fi && adb install fixture/smart-fixture.apk && python ci/gateway_delay_native.py >runtime/test.txt 2>&1; rc=$?; cat runtime/test.txt; adb exec-out screencap -p >runtime/final.png; adb logcat -d -t 6000 >runtime/logcat.txt; adb shell dumpsys accessibility >runtime/accessibility.txt; exit "$rc"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gateway-native-${{ matrix.api }}-baseline-${{ matrix.baseline }}
+          path: runtime/

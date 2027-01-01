@@ -118,7 +118,7 @@ def thaw_without_authorization():
  time.sleep(1.5)
  sh("am","force-stop","za.co.tebza.toolbox")
  assert service not in auth() and not bound()
- assert not sh("pidof","za.co.tebza.toolbox").strip(),"Expected cold process after native off"
+ assert not adb("shell","pidof","za.co.tebza.toolbox",check=False).decode().strip(),"Expected cold process after native off"
  source();assert original()
 def native_restore():
  grant();await_check("Previously authorized actual service failed to connect",bound,20)
