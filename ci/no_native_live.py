@@ -143,20 +143,31 @@ if mode:raise SystemExit(0)
 if 'package:com.android.chrome' not in sh('pm','list','packages','com.android.chrome'):
  print('Chrome not installed on this emulator image; real WebView native gate separate',flush=True)
  raise SystemExit(0)
+page_loaded=threading.Event()
 class Page(http.server.BaseHTTPRequestHandler):
  def do_GET(self):
+  if self.path=='/':page_loaded.set()
   body=b"<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{height:100%;margin:0;color:black;background:white;font:34px Arial}body{display:flex;align-items:center;justify-content:center}</style></head><body>TEBZA BROWSER</body></html>"
   self.send_response(200);self.send_header('Content-Type','text/html');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Page);threading.Thread(target=server.serve_forever,daemon=True).start()
 port=server.server_address[1];adb('reverse','tcp:'+str(port),'tcp:'+str(port));url='http://127.0.0.1:'+str(port)+'/'
 sh('am','start','-W','-a','android.intent.action.VIEW','-d',url,'com.android.chrome');time.sleep(3)
-# Handle only synthetic emulator first run affirmative UI; no real accounts or sign-in.
-for _ in range(5):
- root=tree();candidates=[n for n in root.iter('node') if n.get('text','').strip().lower() in ('use without an account','continue without an account','no thanks','got it','accept & continue','accept and continue')]
- if not candidates:break
- n=candidates[0];a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')));rawtap((a+c)/2,(b+d)/2);time.sleep(2)
-sh('am','start','-W','-a','android.intent.action.VIEW','-d',url,'com.android.chrome');time.sleep(3)
+# Handle only real synthetic emulator first-run UI, no sign-in or accounts.
+# Do not mistake a rendered onboarding word for the known browser page.
+page_ready=False
+deadline=time.monotonic()+100
+while time.monotonic()<deadline:
+ root=tree()
+ texts=[(n.get('text','')+' '+n.get('content-desc','')).strip().lower() for n in root.iter('node')]
+ if page_loaded.is_set() and any('tebza browser' in value for value in texts):page_ready=True;break
+ candidates=[n for n in root.iter('node') if n.get('text','').strip().lower() in ('use without an account','continue without an account','no thanks','got it','accept & continue','accept and continue')]
+ if candidates:
+  n=candidates[0];a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')));rawtap((a+c)/2,(b+d)/2);time.sleep(2.5)
+ else:
+  sh('am','start','-W','-a','android.intent.action.VIEW','-d',url,'com.android.chrome');time.sleep(2.5)
+if not page_ready:
+ screen().save('runtime/chrome-unavailable.png');print('Chrome present but actual synthetic webpage not verified after emulator onboarding; Chrome webpage gate incomplete (not passed)',flush=True);raise SystemExit(0)
 try:point=word_point()
 except AssertionError:
- screen().save('runtime/chrome-unavailable.png');print('Chrome present but page not verified after emulator first-run prompt; Chrome physical/native gate incomplete',flush=True);raise SystemExit(0)
+ screen().save('runtime/chrome-unavailable.png');print('Chrome page served but actual rendered text position unverified; webpage gate incomplete',flush=True);raise SystemExit(0)
 choose('com.android.chrome',point,'real-chrome-page')
