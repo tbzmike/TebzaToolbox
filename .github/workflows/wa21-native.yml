@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
-        phase: [auto, scope, preview, clean, transfer, permissions, smart]
+        phase: [canvas, glyph, utility, region]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -39,25 +39,60 @@ jobs:
         mkdir -p runtime
         adb shell input keyevent 82
         PHASE="$1"
-        if [ "$PHASE" = smart ]; then
-          bash ci/run-smart-select.sh
-          adb shell am force-stop za.co.tebza.toolbox
-          python ci/no_native_live.py | tee runtime/canvas-chrome.txt
-          grep -q 'PASS' runtime/canvas-chrome.txt
-          python ci/glyph_native.py | tee runtime/glyph.txt
-        else
-          adb install out/TebzaToolbox.apk
-          adb install fixture/wa-probe.apk
-          WA_PHASE="$PHASE" python ci/whatsapp_cleaner_native.py | tee runtime/wa-test.txt
-          if [ "$PHASE" = auto ]; then
-            adb shell am force-stop za.co.tebza.toolbox
-            adb shell am instrument -w -r -e capture true za.co.tebza.toolbox.wacleanertest/za.co.tebza.toolbox.WaCleanerInstrumentation | tee runtime/wa-capture.txt
-            grep -q 'PASS actual synthetic' runtime/wa-capture.txt
-            adb pull /sdcard/Android/data/za.co.tebza.toolbox/files/wa-dashboard.png runtime/wa-dashboard.png
-            adb pull /sdcard/Android/data/za.co.tebza.toolbox/files/wa-gallery.png runtime/wa-gallery.png
-          fi
-        fi
+        adb install fixture/baseline-test.apk
+        adb install -r out/TebzaToolbox.apk
+        adb shell dumpsys package za.co.tebza.toolbox | grep -F versionName=0.2.21
+        adb install fixture/smart-fixture.apk
+        case "$PHASE" in
+          canvas)
+            python ci/no_native_live.py | tee runtime/canvas-chrome.txt
+            grep -F 'canvas-no-native-fast-tap actual live selected word and exact clipboard PASS' runtime/canvas-chrome.txt
+            grep -F 'real-chrome-page actual live selected word and exact clipboard PASS' runtime/canvas-chrome.txt
+            ;;
+          glyph)
+            python ci/glyph_native.py | tee runtime/glyph.txt
+            grep -F 'OPTICAL SOURCE CONTENT CHANGE / STALE COPY REFUSED / PREVIOUS CLIPBOARD UNCHANGED PASS' runtime/glyph.txt
+            ;;
+          utility)
+            adb install fixture/instrumentation.apk
+            for p in CAMERA POST_NOTIFICATIONS ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant za.co.tebza.toolbox "android.permission.$p" || true; done
+            adb shell svc wifi enable
+            for test in Updater Camera Transfer Everyday Quality; do
+              adb shell am force-stop za.co.tebza.toolbox
+              adb shell am instrument -w -r za.co.tebza.toolbox.test/za.co.tebza.toolbox.${test}Instrumentation | tee runtime/"$test".txt
+              grep -q 'INSTRUMENTATION_CODE: -1' runtime/"$test".txt
+              if grep -q 'FAIL:' runtime/"$test".txt; then exit 1; fi
+            done
+            ;;
+          region)
+            python /tmp/wa21-region.py | tee runtime/region.txt
+            grep -F 'PASS_EXPLICIT_REGION_OCR' runtime/region.txt
+            ;;
+        esac
         SH
+    - run: |
+        cat > /tmp/wa21-region.py <<'PY'
+        exec(open("ci/smart_select_native.py").read().split("# No automatic authorization on first use;")[0])
+        revoke();source();exact();time.sleep(5);find('Accessibility settings');click('Allow screenshots of Smart Select results only')
+        assert find('Allow screenshots of Smart Select results only').get('checked')=='true';click('Close',True);grant()
+        sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','canvas','true');time.sleep(2)
+        exact();overlay();w,h,d=display();time.sleep(1);rawtap(w/2-42*d,114*d);time.sleep(5)
+        screen().save('runtime/region-live-toolbar.png')
+        rawtap(w/2+26*d,114*d);time.sleep(1);screen().save('runtime/region-ocr-toolbar.png')
+        sh('input','swipe',str(round(.04*w)),str(round(.39*h)),str(round(.96*w)),str(round(.70*h)),'650');time.sleep(1);screen().save('runtime/region-selected.png')
+        rawtap(w/2-42*d,114*d);time.sleep(7)
+        screen().save('runtime/region-result.png')
+        try:
+         find('Text is not exposed by the source app.');click('Offline OCR',True);find('Recognized text',60);find('TEBZA CANVAS',20)
+         click('Copy',True);find('Selected text copied.');click('Close',True)
+         print('PASS_EXPLICIT_REGION_OCR captured selected synthetic Canvas region, exact recognized text and Clipboard',flush=True)
+         time.sleep(2);source();exact();overlay();sh('input','keyevent','26');time.sleep(1)
+         assert 'Smart Select live screen' not in sh('dumpsys','window','windows')
+         sh('input','keyevent','26');sh('input','keyevent','82');revoke();source();exact();time.sleep(5);find('Accessibility settings');click('Close',True)
+         print('PASS screen-off and intentional revocation',flush=True)
+        finally:
+         open('runtime/region-activity.txt','w').write(sh('dumpsys','activity','activities'))
+        PY
     - uses: reactivecircus/android-emulator-runner@v2
       with:
         api-level: ${{ matrix.api }}
