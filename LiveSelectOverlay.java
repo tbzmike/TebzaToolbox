@@ -22,7 +22,7 @@ final class LiveSelectOverlay {
  private final BroadcastReceiver sleep=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){close(true);}};
  private final Runnable expire=()->close(true);
  private final TextView hint;
- private Button rect,oval,lasso;private LiveTextIndex textIndex;private boolean textLoading,ocrFallback;
+ private Button rect,oval,lasso;private LiveTextIndex textIndex;private boolean textLoading,ocrFallback,nativePreparing,queuedTextTap; private float queuedX,queuedY;
  LiveSelectOverlay(Context s,Action a){
   service=s;action=a;manager=s.getSystemService(WindowManager.class);
   root=new FrameLayout(s);root.setBackgroundColor(Color.TRANSPARENT);
@@ -43,29 +43,53 @@ final class LiveSelectOverlay {
   Button b=new Button(service);b.setText(label);b.setContentDescription(desc);b.setTextColor(Color.WHITE);b.setTextSize(12);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(38));b.setMinimumHeight(dp(38));b.setPadding(dp(7),0,dp(7),0);
   b.setBackgroundColor(Color.TRANSPARENT);b.setOnClickListener(v->act.run());row.addView(b,new LinearLayout.LayoutParams(-2,dp(38)));return b;
  }
- private void mode(int m){if(textIndex!=null||textLoading||ocrFallback){textIndex=null;textLoading=false;action.endLiveText();imageCommands();}ocrFallback=false;canvas.mode=m;canvas.reset();rect.setTextColor(m==0?0xff55ffe0:Color.WHITE);oval.setTextColor(m==1?0xff55ffe0:Color.WHITE);lasso.setTextColor(m==2?0xff55ffe0:Color.WHITE);hint.setText(m==2?"Draw a freehand enclosure":"Drag a region · adjust corner handles");}
+ private void mode(int m){nativePreparing=queuedTextTap=false;if(textIndex!=null||textLoading||ocrFallback){textIndex=null;textLoading=false;action.endLiveText();imageCommands();}ocrFallback=false;canvas.mode=m;canvas.reset();rect.setTextColor(m==0?0xff55ffe0:Color.WHITE);oval.setTextColor(m==1?0xff55ffe0:Color.WHITE);lasso.setTextColor(m==2?0xff55ffe0:Color.WHITE);hint.setText(m==2?"Draw a freehand enclosure":"Drag a region · adjust corner handles");}
  private void imageCommands(){
   commands.removeAllViews();
-  button(commands,"Text","Select live text",this::textMode);button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));
+  Button text=button(commands,"Text","Select live text",this::textMode);
+  if(service instanceof SmartSelectService)immediateTextTap(text);
+  button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));
+ }
+ // A View's default touch click may be posted to the main queue after
+ // ACTION_UP. A user's immediately following Canvas tap can otherwise be
+ // interpreted as image drawing before Text mode is armed. Dispatch this
+ // particular UI command synchronously, exactly once for an in-bounds tap.
+ // Keyboard/Accessibility activation still uses the same normal performClick.
+ private void immediateTextTap(Button b){
+  final boolean[] down={false};
+  b.setOnTouchListener((view,e)->{
+   boolean inside=e.getX()>=0&&e.getX()<view.getWidth()&&e.getY()>=0&&e.getY()<view.getHeight();
+   switch(e.getActionMasked()){
+    case MotionEvent.ACTION_DOWN:down[0]=inside;view.setPressed(inside);return true;
+    case MotionEvent.ACTION_MOVE:if(!inside){down[0]=false;view.setPressed(false);}return true;
+    case MotionEvent.ACTION_UP:
+     boolean click=down[0]&&inside;down[0]=false;view.setPressed(false);
+     if(click)view.performClick();return true;
+    case MotionEvent.ACTION_CANCEL:
+    case MotionEvent.ACTION_POINTER_DOWN:down[0]=false;view.setPressed(false);return true;
+    default:return true;
+   }
+  });
  }
  private void textMode(){
   if(!open||textLoading)return;
   if(!(service instanceof SmartSelectService)||ocrFallback){submit(true);return;}
-  textLoading=true;canvas.reset();hint.setText("Checking source text availability…");
+  textLoading=nativePreparing=true;queuedTextTap=false;canvas.reset();hint.setText("Checking source text availability…");
   action.requestLiveText((index,problem)->{
-   if(!open||!textLoading)return;textLoading=false;
-   if(index==null||(index.units.isEmpty()&&index.coarse.isEmpty())){
+   if(!open||!textLoading)return;textLoading=nativePreparing=false;
+   if(index==null){queuedTextTap=false;
     ocrFallback=problem==null||!problem.toLowerCase(java.util.Locale.ROOT).contains("protects its screen");
     hint.setContentDescription(problem);hint.setText(ocrFallback?"No live text · draw a region, tap OCR":"Protected screen · text unavailable");
     if(ocrFallback){commands.removeAllViews();button(commands,"OCR","Offline OCR fallback",()->submit(true));button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));}
     return;
    }
    textIndex=index;ocrFallback=false;
-   hint.setText(index.hasWords()?"Tap a word · drag text handles":"Text positions unavailable · tap text for live OCR");
+   hint.setText(index.hasWords()?"Tap a word · drag text handles":"Tap a word · local live OCR");
    commands.removeAllViews();button(commands,"Copy","Copy selected live text",()->completeText(false));
    button(commands,"Share","Share selected live text",()->completeText(true));
    button(commands,"OCR","Switch to offline OCR region",()->{textIndex=null;action.endLiveText();imageCommands();ocrFallback=true;commands.removeAllViews();button(commands,"OCR","Offline OCR fallback",()->submit(true));button(commands,"Image","Capture selected image",()->submit(false));button(commands,"×","Close Smart Select",()->close(true));canvas.reset();hint.setText("Draw a region, then tap OCR.");});
    button(commands,"×","Close Smart Select",()->close(true));canvas.invalidate();
+   if(queuedTextTap){queuedTextTap=false;canvas.chooseWord(queuedX,queuedY);}
   });
  }
  private void opticalMode(float x,float y){
@@ -73,7 +97,7 @@ final class LiveSelectOverlay {
   action.requestOpticalText((index,problem)->{
    if(!open||!textLoading)return;textLoading=false;
    if(index==null||index.units.isEmpty()){hint.setText(problem==null?"No precise text positions · use region OCR":problem);return;}
-   textIndex=index;int found=index.near(x,y,dp(20));if(found>=0)index.word(found);canvas.updateTextBox();hint.setText("English OCR · verify highlighted text");canvas.invalidate();
+   textIndex=index;int found=index.near(x,y,dp(20));if(found>=0)index.word(found);canvas.updateTextBox();hint.setText(index.hasSelection()?"English OCR · verify highlighted text":"No word at tap · tap visible text again");canvas.invalidate();
   });
  }
  void invalidateLiveText(){
@@ -114,7 +138,7 @@ final class LiveSelectOverlay {
  }
  boolean isOpen(){return open;}
  void close(boolean notify){
-  textIndex=null;textLoading=false;
+  textIndex=null;textLoading=nativePreparing=queuedTextTap=false;
   try{if(open){if(embedded!=null)embedded.removeView(root);else manager.removeViewImmediate(root);}}catch(RuntimeException ignored){}finally{open=false;}
   ui.removeCallbacksAndMessages(null);
   if(registered){registered=false;try{service.unregisterReceiver(sleep);}catch(RuntimeException ignored){}}
@@ -179,11 +203,22 @@ final class LiveSelectOverlay {
     case MotionEvent.ACTION_CANCEL:textAnchor=-1;return true;
    }return true;
   }
+  private void chooseWord(float x,float y){
+   if(textIndex==null)return;int near=textIndex.near(x,y,dp(35));
+   if(!textIndex.optical&&(near<0||textIndex.coarseAt(x,y)&&!textIndex.units.get(near).bounds.contains(x,y)))opticalMode(x,y);
+   else if(near>=0){textIndex.word(near);updateTextBox();}
+   else hint.setText("No word at tap · tap visible text again");
+  }
   private void updateTextBox(){
    if(textIndex!=null&&textIndex.hasSelection()){box.set(textIndex.selectionBounds());int[] loc=new int[2];getLocationOnScreen(loc);box.offset(-loc[0],-loc[1]);positionToolbar();hint.setText(textIndex.optical?"English OCR · drag handles or Copy":"Live text selected · drag handles or Copy");}invalidate();
   }
   @Override public boolean onTouchEvent(MotionEvent e){
-   if(textLoading)return true;
+   if(textLoading){
+    // A fast tap while the explicitly requested secure/native text check is
+    // finishing must not silently vanish. Keep exactly one user tap, not a gesture stream.
+    if(nativePreparing&&e.getActionMasked()==MotionEvent.ACTION_DOWN){int[] loc=new int[2];getLocationOnScreen(loc);queuedX=e.getX()+loc[0];queuedY=e.getY()+loc[1];queuedTextTap=true;}
+    return true;
+   }
    if(textIndex!=null)return textTouch(e);
    float x=Math.max(0,Math.min(getWidth(),e.getX())),y=Math.max(0,Math.min(getHeight(),e.getY()));
    switch(e.getActionMasked()){

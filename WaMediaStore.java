@@ -40,7 +40,16 @@ final class WaMediaStore {
     }
     static final class Scan {
         final List<Entry> files=new ArrayList<>(),directories=new ArrayList<>();final List<String> notes=new ArrayList<>();
+        final List<Source> sources=new ArrayList<>();
         boolean partial;
+    }
+    /** Exact known public media-root candidates; never traverses storage without a tree grant. */
+    static final class Source {
+        final String root,label; final boolean detected,granted,writable;
+        Source(String root,boolean detected,boolean granted,boolean writable){
+            this.root=root;label=WaMediaPolicy.accountKind(root);this.detected=detected;this.granted=granted;this.writable=writable;
+        }
+        String title(){return label+" · "+root;}
     }
     static final class Report {
         final String title;int selected,success,skipped,failed;long removed,held,released;final List<String> details=new ArrayList<>();
@@ -66,6 +75,77 @@ final class WaMediaStore {
     }
     Set<String> accountsStored(){return new LinkedHashSet<>(prefs.getStringSet("accounts",Collections.emptySet()));}
     List<Account> accounts(){List<Account> a=new ArrayList<>();for(String v:accountsStored())try{Uri t=Uri.parse(v);if(externalTree(t)){Account x=new Account(t);if(x.label!=null)a.add(x);}}catch(RuntimeException ignored){}a.sort(Comparator.comparing(x->x.root));return a;}
+    /** Automatic discovery only touches exact known shared media directory metadata,
+     * plus exact already-authorized persisted URI grants. No recursive storage probe,
+     * package-private paths, broad storage permission, or MediaStore library scan. */
+    List<Source> discover(AtomicBoolean cancel)throws IOException{
+        LinkedHashMap<String,Source> found=new LinkedHashMap<>();
+        Set<String> saved=accountsStored();
+        Set<String> ignoredAccounts=new HashSet<>(prefs.getStringSet("ignored_accounts",Collections.emptySet()));
+        try{
+            for(UriPermission permission:resolver.getPersistedUriPermissions()){
+                check(cancel);
+                Uri t=permission.getUri();
+                if(!permission.isReadPermission()||!externalTree(t)||ignoredAccounts.contains(t.toString()))continue;
+                String id=DocumentsContract.getTreeDocumentId(t);
+                if(!WaMediaPolicy.validRoot(id))continue;
+                // Canonical exact media grant only, never convert a broader grant into an account.
+                if(!saved.contains(t.toString())){
+                    boolean overlap=false;
+                    for(String v:saved)try{
+                        Uri old=Uri.parse(v);if(!externalTree(old))continue;
+                        String q=DocumentsContract.getTreeDocumentId(old);
+                        if(id.equals(q)||id.startsWith(q+"/")||q.startsWith(id+"/")){overlap=true;break;}
+                    }catch(RuntimeException ignored){}
+                    if(overlap)continue;
+                    Account a=new Account(t);
+                    try{Entry e=query(a,id,null);if(e==null||!e.dir())continue;}
+                    catch(IOException inaccessible){continue;}
+                    saved.add(t.toString());
+                }
+                found.put(id,new Source(id,true,true,permission.isWritePermission()));
+            }
+        }catch(RuntimeException ignored){}
+        if(!saved.equals(accountsStored())&&!prefs.edit().putStringSet("accounts",saved).commit())
+            throw new IOException("Could not remember authorized media folder");
+        // Still show previously selected but revoked folders; never pretend they were scanned.
+        for(Account a:accounts()){
+            check(cancel);found.put(a.root,new Source(a.root,true,granted(a.tree,false),granted(a.tree,true)));
+        }
+        Map<String,File> volumes=new LinkedHashMap<>();
+        volumes.put("primary",Environment.getExternalStorageDirectory());
+        if(Build.VERSION.SDK_INT>=30)try{
+            android.os.storage.StorageManager sm=c.getSystemService(android.os.storage.StorageManager.class);
+            if(sm!=null)for(android.os.storage.StorageVolume v:sm.getStorageVolumes()){
+                String id=v.isPrimary()?"primary":v.getUuid();
+                File path=v.getDirectory();
+                if(id!=null&&path!=null&&WaMediaPolicy.parts(id+":")!=null)volumes.put(id,path);
+            }
+        }catch(RuntimeException ignored){}
+        boolean regular=installed("com.whatsapp"),business=installed("com.whatsapp.w4b");
+        for(Map.Entry<String,File> v:volumes.entrySet()){
+            check(cancel);
+            for(int n=0;n<4;n++){
+                boolean biz=(n&1)!=0,modern=n<2;
+                String name=biz?"WhatsApp Business":"WhatsApp";
+                String path=modern?"Android/media/"+(biz?"com.whatsapp.w4b":"com.whatsapp")+"/"+name+"/Media":name+"/Media";
+                String id=v.getKey()+":"+path;
+                if(found.containsKey(id)||!WaMediaPolicy.validRoot(id))continue;
+                // Metadata-only exact path existence; false can mean restricted, not absent.
+                boolean exists=false;try{exists=new File(v.getValue(),path).isDirectory();}catch(RuntimeException ignored){}
+                boolean likely=modern&&"primary".equals(v.getKey())&&(biz?business:regular);
+                if(exists||likely)found.put(id,new Source(id,exists,false,false));
+            }
+        }
+        // A focused modern-path fallback remains available even if Android hides metadata
+        // or WhatsApp isn't installed in this profile (e.g. imported/retained media).
+        for(String path:new String[]{"primary:Android/media/com.whatsapp/WhatsApp/Media","primary:Android/media/com.whatsapp.w4b/WhatsApp Business/Media"})
+            if(!found.containsKey(path))found.put(path,new Source(path,false,false,false));
+        List<Source> out=new ArrayList<>(found.values());
+        out.sort(Comparator.comparing((Source x)->!x.granted).thenComparing(x->!x.detected).thenComparing(x->x.root));
+        return out;
+    }
+    private boolean installed(String pkg){try{c.getPackageManager().getApplicationInfo(pkg,0);return true;}catch(Exception ignored){return false;}}
     Set<String> pins(){return new HashSet<>(prefs.getStringSet("pins",Collections.emptySet()));}
     synchronized boolean pinned(Entry e){return prefs.getStringSet("pins",Collections.emptySet()).contains(e.key());}
     synchronized void pin(Entry e,boolean protect){Set<String> s=pins();if(protect)s.add(e.key());else s.remove(e.key());prefs.edit().putStringSet("pins",s).commit();}
@@ -80,10 +160,10 @@ final class WaMediaStore {
             if(!granted(tree,false))throw new IOException("Android did not grant durable read access");
             Entry root=query(a,a.root,null);
             if(root==null||!root.dir())throw new IOException("Selected media folder unavailable");
-            Set<String> set=accountsStored();set.add(tree.toString());if(!prefs.edit().putStringSet("accounts",set).commit())throw new IOException("Could not save folder permission");
+            Set<String> set=accountsStored();set.add(tree.toString());Set<String> ignoredAccounts=new HashSet<>(prefs.getStringSet("ignored_accounts",Collections.emptySet()));ignoredAccounts.remove(tree.toString());if(!prefs.edit().putStringSet("accounts",set).putStringSet("ignored_accounts",ignoredAccounts).commit())throw new IOException("Could not save folder permission");
         }catch(IOException|RuntimeException x){releaseNew(tree,previous);throw x;}
     }
-    void forget(Account a){Set<String> set=accountsStored();set.remove(a.tree.toString());prefs.edit().putStringSet("accounts",set).commit();
+    void forget(Account a){Set<String> set=accountsStored();set.remove(a.tree.toString());Set<String> ignoredAccounts=new HashSet<>(prefs.getStringSet("ignored_accounts",Collections.emptySet()));ignoredAccounts.add(a.tree.toString());prefs.edit().putStringSet("accounts",set).putStringSet("ignored_accounts",ignoredAccounts).commit();
         try{int f=0;for(UriPermission p:resolver.getPersistedUriPermissions())if(p.getUri().equals(a.tree)){if(p.isReadPermission())f|=Intent.FLAG_GRANT_READ_URI_PERMISSION;if(p.isWritePermission())f|=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;}if(f!=0)resolver.releasePersistableUriPermission(a.tree,f);}catch(RuntimeException ignored){}
     }
     private int grantFlags(Uri tree){int f=0;try{for(UriPermission p:resolver.getPersistedUriPermissions())if(p.getUri().equals(tree)){if(p.isReadPermission())f|=Intent.FLAG_GRANT_READ_URI_PERMISSION;if(p.isWritePermission())f|=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;}}catch(RuntimeException ignored){}return f;}
@@ -106,6 +186,7 @@ final class WaMediaStore {
     }
     Scan scan(AtomicBoolean canceled,Progress progress)throws IOException{
         Scan result=new Scan();
+        result.sources.addAll(discover(canceled));
         for(Account a:accounts()){
             check(canceled);if(!active(a,false)){result.notes.add(a.title()+" · Permission missing. Grant folder again.");result.partial=true;continue;}
             try{
@@ -159,7 +240,11 @@ final class WaMediaStore {
         if(l.size>=0&&d.size!=l.size)throw new IOException("File changed during read");
         live(e,false);return d;
     }
-    Set<String> duplicates(List<Entry> list,AtomicBoolean cancel,Progress progress)throws Exception{
+    static final class DuplicateIndex {
+        final Map<String,Integer> counts=new HashMap<>();
+        final Set<String> removable=new LinkedHashSet<>();
+    }
+    DuplicateIndex duplicateIndex(List<Entry> list,AtomicBoolean cancel,Progress progress)throws Exception{
         Map<Long,List<Entry>> sizes=new HashMap<>();for(Entry e:list){check(cancel);if(e.size>=0)sizes.computeIfAbsent(e.size,k->new ArrayList<>()).add(e);}
         Map<String,List<WaMediaPolicy.Candidate>> byHash=new HashMap<>();int n=0;
         for(List<Entry> possible:sizes.values())if(possible.size()>1)for(Entry e:possible){
@@ -167,8 +252,14 @@ final class WaMediaStore {
             try{Digest h=sourceCopy(e,null,cancel);String key=h.size+":"+h.sha;byHash.computeIfAbsent(key,k->new ArrayList<>()).add(new WaMediaPolicy.Candidate(e.key(),e.modified,pinned(e)));}
             catch(Exception failed){if(cancel.get())throw failed;/* unreadable never selected */}
         }
-        Set<String> result=new LinkedHashSet<>();for(List<WaMediaPolicy.Candidate> exact:byHash.values())result.addAll(WaMediaPolicy.laterDuplicates(exact));return result;
+        DuplicateIndex result=new DuplicateIndex();
+        for(List<WaMediaPolicy.Candidate> exact:byHash.values())if(exact.size()>1){
+            for(WaMediaPolicy.Candidate item:exact)result.counts.put(item.key,exact.size());
+            result.removable.addAll(WaMediaPolicy.laterDuplicates(exact));
+        }
+        return result;
     }
+    Set<String> duplicates(List<Entry> list,AtomicBoolean cancel,Progress progress)throws Exception{return duplicateIndex(list,cancel,progress).removable;}
     static final class Hold {
         final File folder,payload;final Entry e;final Digest digest;final boolean removed;
         Hold(File folder,Entry e,Digest d,boolean removed){this.folder=folder;payload=new File(folder,"content");this.e=e;digest=d;this.removed=removed;}

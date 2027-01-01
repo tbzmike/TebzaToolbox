@@ -63,6 +63,18 @@ final class WaMediaPolicy {
         for(int i=0;i<relative.length-1;i++)if(relative[i].equals("Sent"))return true;
         return false;
     }
+    /** Received is a conservative folder-layout inference, never chat metadata.
+     * Unknown/cloned file layouts and private/status/other paths remain "All" only. */
+    static boolean received(String root,String id){
+        if(!descendant(root,id)||sent(root,id))return false;
+        String[] rel=id.substring(root.length()+1).split("/");
+        if(rel.length<2)return false;
+        for(int n=0;n<rel.length-1;n++)if(rel[n].startsWith(".")||rel[n].equals("Private")||rel[n].equals("Statuses"))return false;
+        return Arrays.asList("WhatsApp Images","WhatsApp Video","WhatsApp Audio","WhatsApp Voice Notes",
+                "WhatsApp Documents","WhatsApp Animated Gifs","WhatsApp Stickers","WhatsApp Business Images",
+                "WhatsApp Business Video","WhatsApp Business Audio","WhatsApp Business Voice Notes",
+                "WhatsApp Business Documents","WhatsApp Business Animated Gifs","WhatsApp Business Stickers").contains(rel[0]);
+    }
     static boolean safeDestination(String id,Collection<String> roots){
         String[] p=parts(id);
         if(p==null||p.length==0)return false;

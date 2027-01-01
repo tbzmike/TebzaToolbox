@@ -206,10 +206,10 @@ else:raise AssertionError('Direct live text share chooser did not open')
 time.sleep(2);sh('input','keyevent','4');time.sleep(1)
 if re.search(r'(topResumedActivity|ResumedActivity|Resumed:).*com.android.intentresolver',sh('dumpsys','activity','activities')):sh('input','keyevent','4');time.sleep(1)
 print('DIRECT LIVE TEXT SHARE CHOOSER PASS',flush=True)
-# An app that draws text on Canvas exposes no native characters; only the
-# explicit labelled OCR region operation may recognize it.
+# Explicit region OCR remains available even when direct Canvas text can use live OCR.
 time.sleep(2);sh('am','force-stop','za.co.tebza.smartfixture');sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','canvas','true');time.sleep(1);exact();overlay()
 w,h,d=live_text_ready()
+rawtap(w/2+26*d,114*d);time.sleep(.4) # switch live text to explicit region OCR
 sh('input','swipe',str(round(.04*w)),str(round(.39*h)),str(round(.96*w)),str(round(.70*h)),'500');time.sleep(.3)
 rawtap(w/2-42*d,114*d);time.sleep(5)
 find('Text is not exposed by the source app.');click('Offline OCR',True);find('Recognized text',60);find('TEBZA CANVAS',20)

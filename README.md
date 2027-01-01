@@ -4,9 +4,13 @@ An Android toolbox with 190 searchable entries for everyday tasks, measurements,
 
 **[Download the signed APK](https://github.com/tbzmike/TebzaToolbox/releases/latest)** · [All tools and launch links](tools.tsv) · [Release history](https://github.com/tbzmike/TebzaToolbox/releases)
 
-## WhatsApp storage cleaner
+**Latest stable: Tebza Toolbox 0.2.22.** Genuine Smart Select reconnect after ordinary app thaw, bounded callback wait, rapid text selection and matching clipboard; all 190 tools and the .21 cleaner retained. Tested with EdgeSwitch 1.0.121 on Android14/16; physical devices remain separate verification. [Direct APK](https://github.com/tbzmike/TebzaToolbox/releases/download/v0.2.22/TebzaToolbox-0.2.22.apk) · [Source ZIP](https://github.com/tbzmike/TebzaToolbox/releases/download/v0.2.22/TebzaToolbox-0.2.22-source.zip) · [Release and SHA256](https://github.com/tbzmike/TebzaToolbox/releases/tag/v0.2.22)
 
-Open the dedicated searchable **WhatsApp storage cleaner** utility. Grant each exact local media folder separately; no broad storage or root permission is requested. Standard WhatsApp and Business paths, legacy and separately exposed second/clone media folders can be selected. The Android provider may restrict some phones/profiles. Nothing scans or deletes automatically.
+## WhatsApp storage cleaner (0.2.21)
+
+Open the dedicated searchable **WhatsApp storage cleaner** utility for a category-first storage overview. Toolbox automatically looks for the known WhatsApp and WhatsApp Business shared-media locations (including visible storage volumes and legacy paths), reuses exact existing grants, and begins a local read-only scan on opening. Android may require a one-time folder approval per account; the focused chooser opens the suggested Media folder where supported. No broad storage or root permission is requested. Separately exposed clone folders can be granted individually; inaccessible profiles are not scanned. No files are deleted automatically.
+
+- The dashboard shows total readable file count and bytes, distinct Videos, Images, Audios, Documents, Voices, GIFs, Stickers and other categories. Open a category for a responsive thumbnail grid or detailed list, account, date, size and sorting filters. Sent/Received are based on known folder organization, not message history; unknown direction stays in All. Exact Duplicates verifies contents, marks group counts and retains oldest/protected/ambiguous files. 
 
 - Tap any tile for local photo zoom, Android-supported media playback, PDF/text preview or an explicit read-only compatible document viewer. Long-press or tick to select; toggle drag selection to sweep across tiles, then turn it off to scroll. Review only selected files before acting.
 - Smart picks use exact SHA-256 with size grouping, retain the oldest known copy and tied/unknown timestamps conservatively, skip protected items, verified Sent paths, configurable large/age thresholds.
@@ -14,9 +18,17 @@ Open the dedicated searchable **WhatsApp storage cleaner** utility. Grant each e
 - Copy/move to a separate authorized local safe folder and verified ZIP backup; never overwrite. Empty nested folders are opt-in and rechecked, and only atomic nonrecursive removal is attempted. Android may deny direct removal even with a SAF grant; those folders stay untouched; media roots, main categories, restoration paths, private folders, chat databases and backups remain untouched. Reports distinguish media removed, backup bytes and permanent private-trash bytes; actual physical reclaimed bytes are not guaranteed. Save a local text report explicitly.
 - Where Android blocks media access, use WhatsApp’s own Settings → Storage and data → Manage storage; a public deep link to that exact internal screen is not guaranteed. No content uploads, telemetry, background scans or cross-profile access.
 
+See [0.2.21 verification and Android limits](TOOLBOX_0_2_21_VERIFICATION.md).
+
+### Smart Select after delayed accessibility reconnect (0.2.22)
+
+A direct live Smart Select shortcut now distinguishes a first-time authorization from a previously genuinely connected service. During an ordinary thaw, a previous native connection (or current exact native authorization) gets a bounded callback-driven wait for Android to reconnect before the setup screen appears; a small translucent progress indicator and Cancel are provided. The native Text button now arms selection synchronously on touch release so a following rapid word tap cannot be interpreted as an image gesture while Android posts its default click. Keyboard and accessibility activation use the same button click. Only the actual native accessibility service connection can open the live selector. No auto-grants, permanent polling, background capture, forced screen sharing or automatic editor. Android and EdgeSwitch remain responsible for authorization and actual service connection.
+
+See [0.2.22 verification and limits](TOOLBOX_0_2_22_VERIFICATION.md).
+
 ### Smart Select live text coverage (0.2.20)
 
-The [latest stable release](https://github.com/tbzmike/TebzaToolbox/releases/tag/v0.2.20) fixes direct text selection in apps with missing native character positions: tap an actual visible word for explicit local English OCR, with precise recognized glyphs and matching clipboard. Faster taps are retained; protected and stale sources are refused. Real Android 14/16 Chrome, Canvas, WebView and exact EdgeSwitch 1.0.119 Search / frozen Recents verification passed; physical OEM testing remains outstanding. [Exact release source](https://github.com/tbzmike/TebzaToolbox/tree/v0.2.20) · [Verification](https://github.com/tbzmike/TebzaToolbox/blob/v0.2.20/TOOLBOX_0_2_20_VERIFICATION.md).
+The [0.2.20 release](https://github.com/tbzmike/TebzaToolbox/releases/tag/v0.2.20) fixes direct text selection in apps with missing native character positions: tap an actual visible word for explicit local English OCR, with precise recognized glyphs and matching clipboard. Faster taps are retained; protected and stale sources are refused. Real Android 14/16 Chrome, Canvas, WebView and exact EdgeSwitch 1.0.119 Search / frozen Recents verification passed; physical OEM testing remains outstanding. [Exact release source](https://github.com/tbzmike/TebzaToolbox/tree/v0.2.20) · [Verification](https://github.com/tbzmike/TebzaToolbox/blob/v0.2.20/TOOLBOX_0_2_20_VERIFICATION.md).
 
 ### Smart Select precise glyph selection (0.2.19)
 

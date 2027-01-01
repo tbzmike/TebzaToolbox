@@ -39,7 +39,7 @@ public final class SmartSelectService extends AccessibilityService {
  @Override public void onServiceConnected() {
   super.onServiceConnected();
   AccessibilityServiceInfo info=getServiceInfo();if(info!=null){info.eventTypes=0;setServiceInfo(info);}
-  connected=this;
+  connected=this;SmartSelectActivity.recordNativeConnection(this);
  }
  @Override public void onAccessibilityEvent(AccessibilityEvent e) {
   // Only react to a window inventory change during the explicit live overlay.
@@ -116,7 +116,8 @@ public final class SmartSelectService extends AccessibilityService {
    overlay.show();
   }catch(Exception e){cancel();notifyUser("Live selection unavailable. Try Android screen sharing or reopen Smart Select.");}
  }
- private void prepareLiveText(LiveSelectOverlay.TextReady ready){
+ private void prepareLiveText(LiveSelectOverlay.TextReady ready){prepareLiveText(ready,true);}
+ private void prepareLiveText(LiveSelectOverlay.TextReady ready,boolean allowIntervalRetry){
   if(Build.VERSION.SDK_INT<34){ready.ready(null,"Live character bounds require Android 14+. Draw a region, then tap Text for offline OCR.");return;}
   final Target expected=liveTarget;final long token=serial,request=++textRequest;final LiveSelectOverlay ui=overlay;
   if(expected==null||ui==null||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.ready(null,"Original app unavailable.");return;}
@@ -131,8 +132,10 @@ public final class SmartSelectService extends AccessibilityService {
    takeScreenshotOfWindow(expected.id,getMainExecutor(),new TakeScreenshotCallback(){
     @Override public void onFailure(int error){
      main.removeCallbacks(timeout);
-     if(serial==token&&request==textRequest&&overlay==ui&&finished.compareAndSet(false,true))
+     if(serial==token&&request==textRequest&&overlay==ui&&finished.compareAndSet(false,true)){
+      if(error==ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT&&allowIntervalRetry){main.postDelayed(()->{if(serial==token&&request==textRequest&&overlay==ui)prepareLiveText(ready,false);},450);return;}
       ready.ready(null,error==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW?"This app protects its screen. No text or image capture.":"Android text check unavailable. Draw a region for OCR if allowed.");
+     }
     }
     @Override public void onSuccess(ScreenshotResult result){
      main.removeCallbacks(timeout);
@@ -143,8 +146,13 @@ public final class SmartSelectService extends AccessibilityService {
       try{check=hardware.copy(Bitmap.Config.ARGB_8888,false);if(check==null||blank(check)){ready.ready(null,"This app protects its screen. No text or image capture.");return;}}
       finally{hardware.recycle();if(check!=null)check.recycle();}
       if(!expected.same(target(false))||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.ready(null,"Source changed. Reopen Smart Select.");return;}
-      lastTextCheck=SystemClock.uptimeMillis();LiveTextIndex index=indexText(expected);
-      if(index==null||(index.units.isEmpty()&&index.coarse.isEmpty())){ready.ready(null,"No native text exposed here. Draw a region, then tap Text for offline OCR.");return;}
+      lastTextCheck=SystemClock.uptimeMillis();LiveTextIndex index=null;
+      // A valid non-protected source may expose no native nodes, or a provider may
+      // replace its nodes during a browser render. That is an availability problem,
+      // not a reason to abandon direct live text selection. Never invent glyphs.
+      try{index=indexText(expected);}catch(RuntimeException unavailable){}
+      if(!expected.same(target(false))||getSystemService(KeyguardManager.class).isKeyguardLocked()){ready.ready(null,"Source changed. Reopen Smart Select.");return;}
+      if(index==null)index=new LiveTextIndex(java.util.Collections.emptyList());
       if(serial==token&&request==textRequest&&overlay==ui){liveTextDirty=false;windowEvents(true,true);ready.ready(index,null);}
      }catch(Exception e){if(serial==token&&request==textRequest&&overlay==ui)ready.ready(null,"Native text unavailable. Draw a region for offline OCR.");}
     }
@@ -175,7 +183,7 @@ public final class SmartSelectService extends AccessibilityService {
        String value=raw.toString();int run=++id;ArrayList<LiveTextIndex.Unit> units=new ArrayList<>();
        Bundle args=new Bundle();args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,value.length());
        Parcelable[] locations=null;boolean missingVisible=false;
-       if(n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY,args)){CharSequence refreshed=n.getText();if(refreshed==null||!value.equals(refreshed.toString()))return null;locations=n.getExtras().getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY);}
+       if(n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY,args)){CharSequence refreshed=n.getText();if(refreshed!=null&&value.equals(refreshed.toString()))locations=n.getExtras().getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY);}
        if(locations!=null&&locations.length==value.length()){
         android.icu.text.BreakIterator graphemes=android.icu.text.BreakIterator.getCharacterInstance();graphemes.setText(value);
         for(int ix=graphemes.first(),end=graphemes.next();end!=android.icu.text.BreakIterator.DONE;ix=end,end=graphemes.next()){
@@ -228,6 +236,12 @@ public final class SmartSelectService extends AccessibilityService {
   }),wait);
  }
  private void opticalFrame(Target expected,long token,long request,Result out){
+  // Respect Android screenshot spacing. Only a user-initiated tap/copy invokes this;
+  // there is deliberately no periodic screen capture or capture with the overlay closed.
+  long delay=Math.max(0,450-(SystemClock.uptimeMillis()-lastTextCheck));
+  main.postDelayed(()->opticalFrameAttempt(expected,token,request,out,true),delay);
+ }
+ private void opticalFrameAttempt(Target expected,long token,long request,Result out,boolean allowIntervalRetry){
   if(expected==null||serial!=token||request!=textRequest||overlay==null||getSystemService(KeyguardManager.class).isKeyguardLocked()){out.done(null,"Source unavailable.");return;}
   final java.util.concurrent.atomic.AtomicBoolean finished=new java.util.concurrent.atomic.AtomicBoolean();
   Result deliver=(b,e)->{if(finished.compareAndSet(false,true)&&serial==token&&request==textRequest)out.done(b,e);else if(b!=null)b.recycle();};
@@ -235,7 +249,12 @@ public final class SmartSelectService extends AccessibilityService {
   try{
    Target before=target();if(!expected.same(before)||!before.sensitive.isEmpty()){deliver.done(null,"Source changed or contains sensitive fields; live OCR unavailable.");return;}
    takeScreenshotOfWindow(expected.id,getMainExecutor(),new TakeScreenshotCallback(){
-    public void onFailure(int error){if(serial==token&&request==textRequest)deliver.done(null,error==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW?"This app protects its screen. No text or image capture.":"Android did not allow live OCR.");}
+    public void onFailure(int error){if(serial==token&&request==textRequest){
+     if(error==ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT&&allowIntervalRetry&&finished.compareAndSet(false,true)){
+      main.postDelayed(()->opticalFrameAttempt(expected,token,request,out,false),450);return;
+     }
+     deliver.done(null,error==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW?"This app protects its screen. No text or image capture.":"Android did not allow live OCR. Try another visible word.");
+    }}
     public void onSuccess(ScreenshotResult result){
      Bitmap b=null;
      try(HardwareBuffer buffer=result.getHardwareBuffer()){
