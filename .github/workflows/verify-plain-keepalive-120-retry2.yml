@@ -1,0 +1,46 @@
+name: Exact .120 plain native diagnostic with multiline Android connection evidence
+on:
+  push:
+    branches: [verify/plain-keepalive-120-retry2]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+        phase: [main,shortcut,recents]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-plain-120-payload
+          run-id: 53063105065
+          github-token: ${{ github.token }}
+          path: edge
+      - run: cp ci/plain-keepalive-120.py edge/tests/plain-keepalive-120.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          KEEP_PHASE: ${{ matrix.phase }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: bash -c 'cd edge && TEST_EMBEDDED_ENGINE=1 TEST_RELEASE_ENGINE=1 TEST_ACCESSIBILITY_KEEPALIVE=1 TEST_ACCESSIBILITY_TOOLBOX=1 TEST_TOOLBOX_PHASE=configure bash tests/saved-enable-device.sh && { python3 tests/plain-keepalive-120.py; rc=$?; timeout 60 adb shell am instrument -w -r -e accessibilityToolboxPhase report za.co.edgeswitch.shizukutest/.DirectTest | tee diagnostics/plain-report.txt; exit "$rc"; }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plain-120-${{ matrix.api }}-${{ matrix.phase }}
+          path: edge/diagnostics

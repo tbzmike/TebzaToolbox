@@ -119,9 +119,7 @@ phase=os.environ.get("KEEP_PHASE","shortcut")
 assert phase in ("main","shortcut","recents")
 def bound():
     x=sh("dumpsys","accessibility")
-    for line in x.splitlines():
-        if "Bound services" in line and (SERVICE in line or "Toolbox Smart Select" in line):return True
-    return False
+    return bool(re.search(r"Bound services:\{[^}]*Toolbox Smart Select \(optional\)",x,re.DOTALL))
 def freeze_real():
     sh("am","start","-W","-a",EDGE+".action.FREEZE_ALL","-n",EDGE+"/.FreezerShortcutEntryActivity")
     find_exact("Tebza Toolbox\n"+TOOLBOX)
