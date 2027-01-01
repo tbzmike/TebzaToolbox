@@ -1,0 +1,44 @@
+name: Toolbox exact 0.2.20 Android14 updater retry
+on:
+  push:
+    branches: ['verify/toolbox-0.2.20-updater-retry']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  updater:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: smart-select-exact-payload
+          run-id: 53058476987
+          github-token: ${{ github.token }}
+      - name: Verify exact APK and allow KVM
+        run: |
+          echo '883255d0fb3b66329bd5f27bcf07f81afa772a4005158984df5026c1565916c8  out/TebzaToolbox.apk' | sha256sum -c
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: |
+            mkdir -p runtime
+            adb install fixture/baseline-test.apk
+            adb install -r out/TebzaToolbox.apk
+            adb install fixture/instrumentation.apk
+            adb shell pm grant za.co.tebza.toolbox android.permission.POST_NOTIFICATIONS
+            adb shell svc wifi enable
+            adb shell am instrument -w -r za.co.tebza.toolbox.test/za.co.tebza.toolbox.UpdaterInstrumentation | tee runtime/Updater.txt
+            grep -q 'INSTRUMENTATION_CODE: -1' runtime/Updater.txt
+            ! grep -q 'FAIL:' runtime/Updater.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: updater-native-retry
+          path: runtime/
