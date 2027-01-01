@@ -116,7 +116,7 @@ def start_canvas():
  return word_point()
 def clipboard(value):
  assert 'Smart Select live screen' not in sh('dumpsys','window','windows'),'Clipboard action did not close selection'
- sh('am','start','-W','-n','za.co.tebza.smartfixture/.Source','--ez','clipboard_only','true');time.sleep(1)
+ sh('am','start','-W','-f','0x10008000','-n','za.co.tebza.smartfixture/.Source','--ez','clipboard_only','true');time.sleep(1)
  click('Read test clipboard',True);find('CLIP: '+value,exact=True)
 def choose(pkg,point,name,baseline=False):
  exact();wait_overlay(pkg);w,h,d=display();time.sleep(.3)
