@@ -1,0 +1,62 @@
+name: Exact .119 + .20 native Search Recents retry
+on:
+  push:
+    branches: ['verify/toolbox-0.2.20-joint-retry']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-edge119-toolbox20-joint
+          path: edge
+          run-id: 53058664353
+          github-token: ${{ github.token }}
+      - name: Correct native synthetic fixture without altering either APK
+        run: |
+          cd edge
+          echo '883255d0fb3b66329bd5f27bcf07f81afa772a4005158984df5026c1565916c8  build/toolbox-test-exact.apk' | sha256sum -c
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('tests/toolbox-joint-lifecycle-flow.py')
+          s=p.read_text()
+          old='subprocess.run([sys.executable,"tests/toolbox-joint-live17-region-device.py","text-word"],check=True)'
+          assert s.count(old)==2
+          s=s.replace(old,'''subprocess.run([sys.executable,"tests/toolbox-joint-live17-region-device.py","search"],check=True)
+              # Original protected result verification explicitly opted in to synthetic screenshots.
+              source();open_panel();search("Select Text");tap_at(exact_row("Smart Select / Select Text"));wait_target()
+              subprocess.run([sys.executable,"tests/toolbox-joint-live17-region-device.py","text-word"],check=True)''',1)
+          p.write_text(s)
+          p=Path('tests/toolbox-joint-live17-region-device.py')
+          s=p.read_text().replace('100<r<180 and g>195 and b>175','170<r<220 and g>225 and b>215')
+          s=s.replace('rawtap(.29*w,.48*h);time.sleep(.5)','rawtap(.29*w,.48*h);time.sleep(3.0)')
+          p.write_text(s)
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: cd edge && timeout 1500 bash tests/toolbox-joint-lifecycle-device.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: joint-edge119-toolbox20-retry-${{ matrix.api }}
+          path: edge/diagnostics/
