@@ -9,13 +9,32 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Exercises the actual production engine on real user-granted synthetic SAF files. */
 public final class WaCleanerInstrumentation extends Instrumentation {
     static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);}
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    private boolean capture;
+    @Override public void onCreate(Bundle args){super.onCreate(args);capture="true".equals(args.getString("capture"));start();}
+    private void captureView(Activity a,String name)throws Exception{
+        final android.graphics.Bitmap[] bitmap={null};
+        runOnMainSync(()->{android.view.View v=a.getWindow().getDecorView();
+            bitmap[0]=android.graphics.Bitmap.createBitmap(v.getWidth(),v.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+            v.draw(new android.graphics.Canvas(bitmap[0]));});
+        File out=new File(a.getExternalFilesDir(null),name+".png");
+        try(OutputStream f=new FileOutputStream(out)){check(bitmap[0].compress(android.graphics.Bitmap.CompressFormat.PNG,100,f),"actual view screenshot");}
+        bitmap[0].recycle();
+    }
     private WaMediaStore.Entry get(WaMediaStore.Scan s,String name){for(WaMediaStore.Entry e:s.files)if(e.name.equals(name))return e;throw new AssertionError("Missing "+name);}
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
             check(android.os.Build.FINGERPRINT.contains("generic")||android.os.Build.MODEL.contains("sdk_gphone")||android.os.Build.HARDWARE.contains("ranchu"),"Disposable emulator only");
-            Context c=getTargetContext();WaMediaStore store=new WaMediaStore(c);AtomicBoolean stop=new AtomicBoolean(false);
+            Context c=getTargetContext();WaMediaStore store=new WaMediaStore(c);
+            if(capture){
+                check(store.accounts().size()==2,"capture only synthetic granted fixture");
+                Activity a=startActivitySync(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("tebzatools://open/whatsapp_storage_cleaner")).setClassName(c.getPackageName(),c.getPackageName()+".WhatsAppCleanerActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Thread.sleep(2500);waitForIdleSync();captureView(a,"wa-dashboard");
+                runOnMainSync(()->{android.view.View v=a.getWindow().getDecorView().findViewWithTag("Images");check(v!=null,"actual category view");v.performClick();});
+                Thread.sleep(2500);waitForIdleSync();captureView(a,"wa-gallery");
+                runOnMainSync(()->a.finish());result.putString("stream","PASS actual synthetic dashboard and gallery view capture; FLAG_SECURE unchanged\n");finish(Activity.RESULT_OK,result);return;
+            }
+            AtomicBoolean stop=new AtomicBoolean(false);
             WaMediaStore.Scan scan=store.scan(stop,s->{});check(store.accounts().size()==2,"two real SAF grants");
             WaMediaStore.Entry regular=get(scan,"sample.txt"),business=get(scan,"business.txt"),pin=get(scan,"business-duplicate.png");
             store.pin(pin,true);

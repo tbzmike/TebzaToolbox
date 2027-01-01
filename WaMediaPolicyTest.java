@@ -14,6 +14,9 @@ public final class WaMediaPolicyTest {
   ok(!WaMediaPolicy.descendant(root,root+"/Images/../Databases/a.jpg"));
   ok(!WaMediaPolicy.descendant(root,root+"-fake/a.jpg"));
   ok(WaMediaPolicy.sent(root,root+"/WhatsApp Images/Sent/photo.jpg"));ok(!WaMediaPolicy.sent(root,root+"/WhatsApp Images/sent_photo.jpg"));
+  ok(WaMediaPolicy.received(root,root+"/WhatsApp Images/photo.jpg"));
+  ok(!WaMediaPolicy.received(root,root+"/WhatsApp Images/Sent/photo.jpg"));
+  ok(!WaMediaPolicy.received(root,root+"/Arbitrary/photo.jpg"));
   ok(WaMediaPolicy.safeDestination("primary:Download/Archive",Arrays.asList(root)));
   ok(!WaMediaPolicy.safeDestination(root+"/Saved",Arrays.asList(root)));
   ok(!WaMediaPolicy.safeDestination("primary:Android/media",Arrays.asList(root)));

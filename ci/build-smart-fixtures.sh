@@ -3,14 +3,14 @@ set -euo pipefail
 B="$BUILD_TOOLS"
 J="$ANDROID_JAR"
 mkdir -p fixture/classes fixture/fixture-assets fixture/fixture-files
-curl -fL --retry 2 --max-time 90 https://github.com/tbzmike/TebzaToolbox/releases/download/v0.2.19/TebzaToolbox-0.2.19.apk -o fixture/original-baseline.apk
-echo "b0ac9ec316998ba3d456c1e236a59564bd797a9e758f2ed9b3013f3e9f5ad285 fixture/original-baseline.apk" | sha256sum -c
+curl -fL --retry 2 --max-time 90 https://github.com/tbzmike/TebzaToolbox/releases/download/v0.2.20/TebzaToolbox-0.2.20.apk -o fixture/original-baseline.apk
+echo "b4d9636e46b9b976728bf5bdad9fa595385c76a4d214f2d67676840f17c63269 fixture/original-baseline.apk" | sha256sum -c
 "$B/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out fixture/baseline-test.apk fixture/original-baseline.apk
 head -c 262144 /dev/urandom > fixture/fixture-files/random.bin
 for name in next wrong-package; do
  package=za.co.tebza.toolbox
  [ "$name" != wrong-package ] || package=za.co.tebza.fake
- printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="23" android:versionName="0.2.21"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:label="Verification fixture" android:hasCode="false"/></manifest>' "$package" > fixture/fixture-manifest.xml
+ printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="24" android:versionName="0.2.22"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:label="Verification fixture" android:hasCode="false"/></manifest>' "$package" > fixture/fixture-manifest.xml
  "$B/aapt2" link -I "$J" --manifest fixture/fixture-manifest.xml -A fixture/fixture-files -o fixture/fixture-unsigned.apk
  "$B/zipalign" -f 4 fixture/fixture-unsigned.apk fixture/fixture-aligned.apk
  "$B/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out fixture/fixture-assets/"$name".apk fixture/fixture-aligned.apk

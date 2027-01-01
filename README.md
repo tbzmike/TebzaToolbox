@@ -6,7 +6,9 @@ An Android toolbox with 190 searchable entries for everyday tasks, measurements,
 
 ## WhatsApp storage cleaner
 
-Open the dedicated searchable **WhatsApp storage cleaner** utility. Grant each exact local media folder separately; no broad storage or root permission is requested. Standard WhatsApp and Business paths, legacy and separately exposed second/clone media folders can be selected. The Android provider may restrict some phones/profiles. Nothing scans or deletes automatically.
+Open the dedicated searchable **WhatsApp storage cleaner** utility for a category-first storage overview. Toolbox automatically looks for the known WhatsApp and WhatsApp Business shared-media locations (including visible storage volumes and legacy paths), reuses exact existing grants, and begins a local read-only scan on opening. Android may require a one-time folder approval per account; the focused chooser opens the suggested Media folder where supported. No broad storage or root permission is requested. Separately exposed clone folders can be granted individually; inaccessible profiles are not scanned. No files are deleted automatically.
+
+- The dashboard shows total readable file count and bytes, distinct Videos, Images, Audios, Documents, Voices, GIFs, Stickers and other categories. Open a category for a responsive thumbnail grid or detailed list, account, date, size and sorting filters. Sent/Received are based on known folder organization, not message history; unknown direction stays in All. Exact Duplicates verifies contents, marks group counts and retains oldest/protected/ambiguous files. 
 
 - Tap any tile for local photo zoom, Android-supported media playback, PDF/text preview or an explicit read-only compatible document viewer. Long-press or tick to select; toggle drag selection to sweep across tiles, then turn it off to scroll. Review only selected files before acting.
 - Smart picks use exact SHA-256 with size grouping, retain the oldest known copy and tied/unknown timestamps conservatively, skip protected items, verified Sent paths, configurable large/age thresholds.
