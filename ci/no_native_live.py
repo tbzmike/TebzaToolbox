@@ -137,8 +137,10 @@ def choose(pkg,point,name,baseline=False):
  assert r-l < w*.57 and b-t<h*.12,(l,t,r,b)
  visible_source(pkg);rawtap(w/2-54*d,114*d);time.sleep(8);clipboard('TEBZA')
  print(name+' actual live selected word and exact clipboard PASS',flush=True)
-point=start_canvas();choose('za.co.tebza.smartfixture',point,'canvas-no-native-fast-tap',mode)
-if mode:raise SystemExit(0)
+for repeat in range(1,4):
+ point=start_canvas();choose('za.co.tebza.smartfixture',point,'canvas-no-native-fast-tap-'+str(repeat),mode)
+ if mode:raise SystemExit(0)
+print('PASS three consecutive actual rapid Text then Canvas word taps with exact clipboard',flush=True)
 # Test actual installed Chrome if the provisioned system image includes it. Use synthetic loopback only.
 if 'package:com.android.chrome' not in sh('pm','list','packages','com.android.chrome'):
  print('Chrome not installed on this emulator image; real WebView native gate separate',flush=True)
